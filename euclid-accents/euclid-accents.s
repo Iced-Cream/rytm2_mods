@@ -359,10 +359,10 @@ bake_accents:
         | trigs from the euclid map), so when the byte is 1 and the accent field is
         | set the byte read is answered as 0. elemod: in rytm-mods the accent was
         | bit 1 of this byte, which made it 3 and gave the grid path for nothing;
-        | the site masked out other mods' bits 2..5. Reached by a jmp over
-        | `moveb %a0@(714),%d0; lea %a3@(0,%d7:l:2),%a1`, with a0 = a2 + a3 the
-        | track base; the eorl/tstb/seq that follow run unchanged and look at the
-        | low byte of d0 only.
+        | the site masked out other mods' bits 2..5. Reached by a jmp over the
+        | byte's load from +714 into d0 and the next address computation into a1,
+        | with a0 = a2 + a3 the track base; the test that follows runs unchanged
+        | and looks at the low byte of d0 only.
         | ------------------------------------------------------------------
         .align  2
         .globl  euclid_accents_trig_fire_euclid_gate

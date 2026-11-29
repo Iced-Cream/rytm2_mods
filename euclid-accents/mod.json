@@ -14,71 +14,82 @@
  "sites": [
   {
    "addr": "0x4009aaca",
-   "stock": "102802ca43f37a00",
+   "len": 8,
+   "stock_sha256": "dc63e255cc517f5256702b3e8ce26ba58e4359e72a19b03d6cf8af446b904f9d",
    "op": "jmp",
    "target": "euclid_accents_trig_fire_euclid_gate"
   },
   {
    "addr": "0x4009ab72",
-   "stock": "75f208006014",
+   "len": 6,
+   "stock_sha256": "1734211fe4015fb65e909c092d782641f3d687fd36332a005e19cc6a231ae7b6",
    "op": "jmp",
    "target": "euclid_accents_trig_fire_accent"
   },
   {
    "addr": "0x400c3c0e",
-   "stock": "4fefff8848d77cfc",
+   "len": 8,
+   "stock_sha256": "0dc686dad30ecbf17eeac334dbad7317c5de98ab50e91418d9d8927a1763914d",
    "op": "jmp",
    "target": "euclid_accents_euclid_bake_gate"
   },
   {
    "addr": "0x400a884c",
-   "stock": "4eb9400c11b0",
+   "len": 6,
+   "stock_sha256": "6741c3e0dbc4265fd04e1390f83674d70b9ced643a3aa93b019a83b9189ef75f",
    "op": "keep2",
    "target": "euclid_accents_boolop_get_ui"
   },
   {
    "addr": "0x400a9caa",
-   "stock": "4eb9400c11e0",
+   "len": 6,
+   "stock_sha256": "e2a4b6b53dcfe5982c2f1460798736ba0cd443be8cee6752f8bd6570e4f31c08",
    "op": "keep2",
    "target": "euclid_accents_boolop_set_ui"
   },
   {
    "addr": "0x400ff3e0",
-   "stock": "7203",
+   "len": 2,
+   "stock_sha256": "771260b3e7ad3e3bbe992aa16c9958440f42bf5762b268b299898d6eefe67772",
    "op": "bytes",
    "new": "7207",
    "kind": "code"
   },
   {
    "addr": "0x400ff3ea",
-   "stock": "7003",
+   "len": 2,
+   "stock_sha256": "af9599acf20870a4b63cf7389bc164c439ecceca9151756eb2dd36a96368253d",
    "op": "bytes",
    "new": "7007",
    "kind": "code"
   },
   {
    "addr": "0x400ff3f4",
-   "stock": "43f9401ec400",
+   "len": 6,
+   "stock_sha256": "68f8122ddd7e28d2d1792786ed894e8e5c8da5a0a7977d9ece4bb49a8221ac0b",
    "op": "keep2",
    "target": "euclid_accents_boolop_labels"
   },
   {
    "addr": "0x400ff476",
-   "stock": "7203",
+   "len": 2,
+   "stock_sha256": "771260b3e7ad3e3bbe992aa16c9958440f42bf5762b268b299898d6eefe67772",
    "op": "bytes",
    "new": "7207",
    "kind": "code"
   },
   {
    "addr": "0x400ff492",
-   "stock": "7003",
+   "len": 2,
+   "stock_sha256": "af9599acf20870a4b63cf7389bc164c439ecceca9151756eb2dd36a96368253d",
    "op": "bytes",
    "new": "7007",
    "kind": "code"
   },
   {
    "addr": "0x40143124",
-   "stock": "4eb9401b7cd0",
+   "len": 6,
+   "stock_sha256": "4281d7342bb26aa37eab7b50644a4ffd747d6f49c1cbc9bdd07e96d83a2989fc",
    "op": "keep2",
    "target": "euclid_accents_bitmapset8"
   }
@@ -104,71 +115,82 @@
    "sites": [
     {
      "addr": "0x4009ab36",
-     "stock": "102802ca43f37a00",
+     "len": 8,
+     "stock_sha256": "dc63e255cc517f5256702b3e8ce26ba58e4359e72a19b03d6cf8af446b904f9d",
      "op": "jmp",
      "target": "euclid_accents_trig_fire_euclid_gate"
     },
     {
      "addr": "0x4009abde",
-     "stock": "75f208006014",
+     "len": 6,
+     "stock_sha256": "1734211fe4015fb65e909c092d782641f3d687fd36332a005e19cc6a231ae7b6",
      "op": "jmp",
      "target": "euclid_accents_trig_fire_accent"
     },
     {
      "addr": "0x400c3c7a",
-     "stock": "4fefff8848d77cfc",
+     "len": 8,
+     "stock_sha256": "0dc686dad30ecbf17eeac334dbad7317c5de98ab50e91418d9d8927a1763914d",
      "op": "jmp",
      "target": "euclid_accents_euclid_bake_gate"
     },
     {
      "addr": "0x400a88b8",
-     "stock": "4eb9400c121c",
+     "len": 6,
+     "stock_sha256": "0505036de03b8cfd051e264b007e0290d7b27f09093f0d32779144a7a21ede08",
      "op": "keep2",
      "target": "euclid_accents_boolop_get_ui"
     },
     {
      "addr": "0x400a9d16",
-     "stock": "4eb9400c124c",
+     "len": 6,
+     "stock_sha256": "e7360411433bd40e8ca5a527523f80d0672e4ec1ea718e642a657f4e8098c086",
      "op": "keep2",
      "target": "euclid_accents_boolop_set_ui"
     },
     {
      "addr": "0x400ff44c",
-     "stock": "7203",
+     "len": 2,
+     "stock_sha256": "771260b3e7ad3e3bbe992aa16c9958440f42bf5762b268b299898d6eefe67772",
      "op": "bytes",
      "new": "7207",
      "kind": "code"
     },
     {
      "addr": "0x400ff456",
-     "stock": "7003",
+     "len": 2,
+     "stock_sha256": "af9599acf20870a4b63cf7389bc164c439ecceca9151756eb2dd36a96368253d",
      "op": "bytes",
      "new": "7007",
      "kind": "code"
     },
     {
      "addr": "0x400ff460",
-     "stock": "43f9401ec6b0",
+     "len": 6,
+     "stock_sha256": "4a828b9b1fd6ca38abe23c5624927fb62ce95729830d0f7281a415529679e4ec",
      "op": "keep2",
      "target": "euclid_accents_boolop_labels"
     },
     {
      "addr": "0x400ff4e2",
-     "stock": "7203",
+     "len": 2,
+     "stock_sha256": "771260b3e7ad3e3bbe992aa16c9958440f42bf5762b268b299898d6eefe67772",
      "op": "bytes",
      "new": "7207",
      "kind": "code"
     },
     {
      "addr": "0x400ff4fe",
-     "stock": "7003",
+     "len": 2,
+     "stock_sha256": "af9599acf20870a4b63cf7389bc164c439ecceca9151756eb2dd36a96368253d",
      "op": "bytes",
      "new": "7007",
      "kind": "code"
     },
     {
      "addr": "0x401432f0",
-     "stock": "4eb9401b7f74",
+     "len": 6,
+     "stock_sha256": "1b3930f5bd75a07126f1c3bbec3f25d3d86ef8097f3bb68065e2feddffa74d99",
      "op": "keep2",
      "target": "euclid_accents_bitmapset8"
     }

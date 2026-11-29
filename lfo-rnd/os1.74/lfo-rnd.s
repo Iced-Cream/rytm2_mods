@@ -475,7 +475,8 @@ read_gate:
         | setter clamps, checks and calls the class's apply (+0x30), which asks
         | param_container_index for the id and returns at once for a negative
         | one: what core answers for every own id. This stub is that branch,
-        | the 8 bytes after the call (addq, move.l %d0,%d4, blt.w), so it runs
+        | the 8 bytes after the call (the stack pop, the result kept and the
+        | branch on a negative one), so it runs
         | only for an own id, with the set in %a2, the id in %d2 and the clamped
         | value (8.8) in %d3; the apply's frame saved %d2-%d7/%a2, and its exit
         | restores them. The value is the chosen parameter's container index,
@@ -524,9 +525,9 @@ lfo_rnd_apply_gate:
         | ------------------------------------------------------------------
         | The destination list, filtered to our sixteen.
         |
-        | Reached by a jmp over the `jsr dest_list_build` inside the list view's
-        | constructor - the six bytes are that call alone, and the `addql #8,%sp`
-        | after it is NOT displaced, so it must not be re-emitted here: the stub
+        | Reached by a jmp over the call to dest_list_build inside the list view's
+        | constructor - the six bytes are that call alone, and the stack pop of its
+        | two arguments after it is NOT displaced, so it must not be re-emitted here: the stub
         | rejoins at it and stock pops the arguments once. The frame is still the
         | constructor's: %fp@(20) is the CONTAINER
         | INDEX of the parameter the list is for - not its id - and %fp@(-88) takes
@@ -629,7 +630,7 @@ cidx_of:
         | ------------------------------------------------------------------
         | The picker's test for whether the open list is this knob's.
         |
-        | Reached by a jmp over `jsr param_container_index` at 0x40039d32, with
+        | Reached by a jmp over the call to param_container_index at 0x40039d32, with
         | the id at (%sp). Stock keeps the open list when its container index
         | matches the knob's, and cancels it and opens the knob's own otherwise.
         | DS1 and DS2 share index -1, so turning one with the other's list up
@@ -651,7 +652,7 @@ lfo_rnd_list_same_gate:
         | ------------------------------------------------------------------
         | The knob-release test.
         |
-        | Reached by a jmp over `jsr param_container_index` in the page view key
+        | Reached by a jmp over the call to param_container_index in the page view key
         | handler's knob-event path, with the id at (%sp) and in d4. The result is
         | kept at %fp@(-20) and read only by the release, at 0x4003aa1e: a list
         | whose container index matches the released knob's is confirmed, any
@@ -703,7 +704,7 @@ knob_cidx_gate:
         | ------------------------------------------------------------------
         | trig_fire, once the event is valid.
         |
-        | Reached by a jmp over `movel %d5,%a4@(12); movel %d0,%a4@(24)`, after
+        | Reached by a jmp over the two stores into the event at +12 and +24, after
         | the event has been marked valid, so only trigs that play arrive here.
         | Everything the stub touches is saved; the frame is balanced here, so the
         | track argument is at TF_TRACK(%sp) on arrival.
@@ -739,7 +740,7 @@ trig_cfg_gate:
         | ------------------------------------------------------------------
         | The audio interrupt's LFO call, with the modifiers first.
         |
-        | Reached by a jmp over `jsr 0x4009e790`, with the LFO's argument at
+        | Reached by a jmp over the call to 0x4009e790, with the LFO's argument at
         | (%sp). Per voice track: on a note this block, draw both offsets from
         | cfg; then add the held offsets to their destinations, clamped to
         | 0..PARAM_MAX. Then call the LFO exactly as stock does.

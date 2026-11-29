@@ -15,7 +15,7 @@ pages.
 ## How it hooks
 
 One site, the same as rytm-mods' detour: `param_apply_delta_dispatch`, 0x400378c2, in
-param_apply_delta after the track lookup. The 6 stock bytes (`move.l %a2@,%a0; pea -1`) become
+param_apply_delta after the track lookup. The 6 stock bytes (the view's vtable load and the push of -1) become
 `jmp ctrl_all_gate`. The gate checks FX track, TRK held, no trig key held and a sound or TRIG set; if
 all pass it calls each track's set's own delta handler for tracks 0..11 and returns through
 param_apply_delta's epilogue, otherwise it re-emits the two instructions and resumes at 0x400378c8.

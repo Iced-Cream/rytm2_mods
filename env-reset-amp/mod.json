@@ -14,21 +14,24 @@
  "sites": [
   {
    "addr": "0x400bcf1e",
-   "stock": "7402",
+   "len": 2,
+   "stock_sha256": "0b358362552792220751c58c4cca9c4e54407d2339649a0b96182880f0504c1a",
    "op": "bytes",
    "new": "7403",
    "kind": "code"
   },
   {
    "addr": "0x400ef86a",
-   "stock": "d683",
+   "len": 2,
+   "stock_sha256": "4e4b41344512feecd49483d4a3f357ebd5b45f53276f21411a66cb3b4d597c16",
    "op": "bytes",
    "new": "4e71",
    "kind": "code"
   },
   {
    "addr": "0x40109b04",
-   "stock": "0080b0000000",
+   "len": 6,
+   "stock_sha256": "17271641181704a08a8766493e2315ce4d971137f09ddf962389424c9cbfac6f",
    "op": "jmp",
    "target": "env_reset_amp_attack"
   }
@@ -44,21 +47,24 @@
    "sites": [
     {
      "addr": "0x400bcf8a",
-     "stock": "7402",
+     "len": 2,
+     "stock_sha256": "0b358362552792220751c58c4cca9c4e54407d2339649a0b96182880f0504c1a",
      "op": "bytes",
      "new": "7403",
      "kind": "code"
     },
     {
      "addr": "0x400ef8d6",
-     "stock": "d683",
+     "len": 2,
+     "stock_sha256": "4e4b41344512feecd49483d4a3f357ebd5b45f53276f21411a66cb3b4d597c16",
      "op": "bytes",
      "new": "4e71",
      "kind": "code"
     },
     {
      "addr": "0x40109b70",
-     "stock": "0080b0000000",
+     "len": 6,
+     "stock_sha256": "17271641181704a08a8766493e2315ce4d971137f09ddf962389424c9cbfac6f",
      "op": "jmp",
      "target": "env_reset_amp_attack"
     }

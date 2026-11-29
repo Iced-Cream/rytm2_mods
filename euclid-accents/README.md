@@ -15,14 +15,14 @@ On the euclidean page (TRIG pressed twice), Bool Operator (OP) has eight values 
 | 0x4009aaca | jmp | `jmp euclid_accents_trig_fire_euclid_gate` |
 | 0x4009ab72 | jmp | `jmp euclid_accents_trig_fire_accent` |
 | 0x400c3c0e | jmp | `jmp euclid_accents_euclid_bake_gate` |
-| 0x400a884c | keep2 | the instruction's address operand -> `euclid_accents_boolop_get_ui` (stock `4eb9400c11b0`) |
-| 0x400a9caa | keep2 | the instruction's address operand -> `euclid_accents_boolop_set_ui` (stock `4eb9400c11e0`) |
-| 0x400ff3e0 | bytes (code) | `7203` -> `7207` |
-| 0x400ff3ea | bytes (code) | `7003` -> `7007` |
-| 0x400ff3f4 | keep2 | the instruction's address operand -> `euclid_accents_boolop_labels` (stock `43f9401ec400`) |
-| 0x400ff476 | bytes (code) | `7203` -> `7207` |
-| 0x400ff492 | bytes (code) | `7003` -> `7007` |
-| 0x40143124 | keep2 | the instruction's address operand -> `euclid_accents_bitmapset8` (stock `4eb9401b7cd0`) |
+| 0x400a884c | keep2 | the instruction's address operand -> `euclid_accents_boolop_get_ui` |
+| 0x400a9caa | keep2 | the instruction's address operand -> `euclid_accents_boolop_set_ui` |
+| 0x400ff3e0 | bytes (code) | its count 3 -> 7 (new bytes `7207`) |
+| 0x400ff3ea | bytes (code) | its count 3 -> 7 (new bytes `7007`) |
+| 0x400ff3f4 | keep2 | the instruction's address operand -> `euclid_accents_boolop_labels` |
+| 0x400ff476 | bytes (code) | its count 3 -> 7 (new bytes `7207`) |
+| 0x400ff492 | bytes (code) | its count 3 -> 7 (new bytes `7007`) |
+| 0x40143124 | keep2 | the instruction's address operand -> `euclid_accents_bitmapset8` |
 
 core-ar2 0.4 entry (1.2): `core_params` `euclid_accents_params` (id 467, Bool Operator: `param_delta_gate`, `boolop_text_gate`), in place of 1.1's detours at the entries of param_apply_delta and param_value_text.
 

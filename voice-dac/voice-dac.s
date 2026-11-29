@@ -102,7 +102,7 @@
         .equ    OUT_STRIDE,     64
 
         .equ    ROUTE_RESUME,   0x401212bc
-        .equ    MAIN_RESUME,    0x4012136c        | after `lea 0x4013f56c,%a0`
+        .equ    MAIN_RESUME,    0x4012136c        | after the address load of MAIN_LEA into a0
         .equ    MAIN_LEA,       0x4013f56c
         .equ    ALT_FILL,       0x4010e944        | the other path's fill
         .equ    ALT_RESUME,     0x4011fde8
@@ -1103,8 +1103,8 @@ t_end:
         lea     16(%sp),%sp
         rts
 
-        | t_emit: reached by a jmp over `addql #4,%sp; movel %d2,%sp@` and the
-        | first half of `jsr 0x4010e650`, all re-emitted.
+        | t_emit: reached by a jmp over a stack pop, the store of d2 into the
+        | argument slot and the first half of the call to 0x4010e650, all re-emitted.
         .align  2
 t_emit:
         addq.l  #4,%sp                            | displaced
@@ -1586,8 +1586,8 @@ vd_raw_put:
 
         | ------------------------------------------------------------------
         | The screen's idle tick (0x400a2aaa, about 20 a second, UI context),
-        | past its link, over `moveml %d2/%a2-%a4,%sp@` and the first half of
-        | `moveal %fp@(8),%a2`, both re-emitted. Every voice track's filter
+        | past its link, over its register save and the first half of the load
+        | of its first argument into a2, both re-emitted. Every voice track's filter
         | entry, from the sound its active kit holds, into hpf_track, so the audio
         | interrupt follows kit loads, pattern changes and sound loads within a
         | tick without looking up a sound itself. Then DAC SUM, from the
@@ -1803,7 +1803,7 @@ gaintab:
         | ------------------------------------------------------------------
         | dac_menu_add: AudioRoutingMenuView's item list, after USB TO MAIN.
         |
-        | Reached by a jmp over `moveal %a4@,%a0; pea 0x2`, re-emitted after.
+        | Reached by a jmp over the vtable load through a4 and the push of 2, re-emitted after.
         | USB OUT's item sequence follows unchanged but for its three invokers
         | and the allocator: USB TO MAIN's sequence left its item in a3, where
         | the others keep mem_new. The changer's storage holds the view itself
@@ -3153,8 +3153,8 @@ vd_param_text:
 
         | ------------------------------------------------------------------
         | param_knob_draw past its prologue, where 0004's gate rejoins
-        | (param_knob_draw_body): over `movel %sp@(28),%d2; movel %sp@(40),%d3`,
-        | both re-emitted, rejoining at 0x400a858c. The frame holds d2-d5;
+        | (param_knob_draw_body): over the loads of the value and the canvas
+        | arguments into d2 and d3, both re-emitted, rejoining at 0x400a858c. The frame holds d2-d5;
         | 24(%sp) is the id and 28(%sp) the value, the caller's argument slots,
         | which stock overwrites itself for its tail call; 40, 44 and 48(%sp)
         | are the canvas, x and y. TYP is the value argument (from 1.5;
@@ -3204,8 +3204,8 @@ flt_glyph:
         rts
 
         | ------------------------------------------------------------------
-        | sound_page_draw at its page compare, `moveq #6,%d1; cmpl %d0,%d1` and
-        | the first half of `bnew 0x400d3134`, d0 the view's page and the
+        | sound_page_draw at its compare of the page with 6 and the first half
+        | of the branch to 0x400d3134, d0 the view's page and the
         | knobs already drawn; the stack is at the frame. FILTER and every
         | other page go on as stock's. DAC FILTER draws stock's FILTER graph
         | (filter_graph_draw) in the top row, over FRQ and RES - the box at x

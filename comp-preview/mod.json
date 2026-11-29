@@ -14,19 +14,22 @@
  "sites": [
   {
    "addr": "0x401213a0",
-   "stock": "588f428143f98000e508",
+   "len": 10,
+   "stock_sha256": "fc8947b953d7ee01c0c1af709539effe9f1b97ae3dded616fb965fc2ede8b61f",
    "op": "jmp",
    "target": "comp_preview_comp_probe"
   },
   {
    "addr": "0x401e11b0",
-   "stock": "4003a544",
+   "len": 4,
+   "stock_sha256": "635b8c136d2dd923292fba076c7982e65e615a31b686d15dbbe2fc238436292d",
    "op": "ptr",
    "target": "comp_preview_comp_keys"
   },
   {
    "addr": "0x401e11b8",
-   "stock": "400c674c",
+   "len": 4,
+   "stock_sha256": "dd94f07229e2176811714052c36597853a50300845c6d2bf3a758ff85748ccb6",
    "op": "ptr",
    "target": "comp_preview_comp_draw"
   }
@@ -42,19 +45,22 @@
    "sites": [
     {
      "addr": "0x4012140c",
-     "stock": "588f428143f98000e508",
+     "len": 10,
+     "stock_sha256": "fc8947b953d7ee01c0c1af709539effe9f1b97ae3dded616fb965fc2ede8b61f",
      "op": "jmp",
      "target": "comp_preview_comp_probe"
     },
     {
      "addr": "0x401e1460",
-     "stock": "4003a544",
+     "len": 4,
+     "stock_sha256": "635b8c136d2dd923292fba076c7982e65e615a31b686d15dbbe2fc238436292d",
      "op": "ptr",
      "target": "comp_preview_comp_keys"
     },
     {
      "addr": "0x401e1468",
-     "stock": "400c67b8",
+     "len": 4,
+     "stock_sha256": "61a1e381a7586627a1af26881c2009a7d1a371f9b82a42b79d41728f92dc7cff",
      "op": "ptr",
      "target": "comp_preview_comp_draw"
     }

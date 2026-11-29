@@ -40,7 +40,7 @@
         | ------------------------------------------------------------------
         | ctrl_all_gate: param_apply_delta after the track lookup.
         |
-        | Reached by a jmp over `moveal %a2@,%a0; pea -1`, the end of the gate chain
+        | Reached by a jmp over the view's vtable load and the push of -1, the end of the gate chain
         | 0002, 0003, 0004 and 0013 form, so the ids those mods take never get here.
         | d0 is the selected track, a2 the view, d3 funcHeld zero-extended; the
         | lookup's argument is still pushed, so %sp@(24) is the id, %sp@(28) the

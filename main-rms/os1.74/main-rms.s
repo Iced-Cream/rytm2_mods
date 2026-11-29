@@ -52,7 +52,7 @@
         | ------------------------------------------------------------------
         | The audio interrupt, once the receive buffer holds this block.
         |
-        | Reached by a jmp over `jsr %a2@; lea %sp@(24),%sp`, re-emitted here
+        | Reached by a jmp over the call through a2 and its stack pop, re-emitted here
         | first. d0 is that call's result and is read below the resume point, as
         | is d2, so everything this uses is parked.
         |

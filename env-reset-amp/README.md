@@ -12,13 +12,13 @@ saved with it.
 
 Three sites, as rytm-mods' registry:
 
-| addr | stock | new | why |
+| addr | site | new | why |
 |---|---|---|---|
-| 0x400bcf1e | `7402` moveq #2,%d2 | `7403` moveq #3,%d2 | ENV RESET's setter masked the amp bit off |
-| 0x400ef86a | `d683` add.l %d3,%d3 | `4e71` nop | the menu stepped by two (OFF <-> FILTER) |
-| 0x40109b04 | `0080b0000000` ori.l #0xb0000000,%d0 | `jmp env_reset_amp_attack` | the trig's amp attack command |
+| 0x400bcf1e | 2 bytes (code) | the setter's mask 2 -> 3 (`7403`) | ENV RESET's setter masked the amp bit off |
+| 0x400ef86a | 2 bytes (code) | `4e71` (nop) | the menu stepped by two (OFF <-> FILTER) |
+| 0x40109b04 | 6 bytes (jmp) | `jmp env_reset_amp_attack` | the trig's amp attack command |
 
-The stub re-emits the `ori.l`, looks up the voice's track and its ENV RESET byte (0x8000ea30 + track),
+The stub re-emits the attack command's flag set, looks up the voice's track and its ENV RESET byte (0x8000ea30 + track),
 and with bit 0 set sends stock's decay form at DEC 0 (rate 0xB0100000, level 0x80) instead; the hold
 states that follow ramp up from silence at the ATK rate. It resumes at 0x40109b0a. It runs in the
 voice-command routine (0x401098d4).

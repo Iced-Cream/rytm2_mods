@@ -5,7 +5,7 @@ Port of rytm-mods-src `mods/0004-lfo-rnd` (MrScruff; `built` in its mod.toml, li
 
 A second LFO page, LFO RND: press the LFO page key again (and again to return). DS1/DS2 (knobs A, B) are destinations picked from stock's LFO DST list restricted to sixteen (the eight machine parameters, FIN, STA, FRQ, RES, DEC, PAN, DEL, REV); DP1/DP2 (E, F) are depths, 0..64 in sixteen steps. On every note trig each modifier offsets its destination by a random -N..+N, clamped to the parameter's range, held until the next note, on top of p-locks, slides and LFO 1. Stored in the sound, in core-ar2 0.2's mod storage (below). Voice tracks only; not p-lockable.
 
-Needs core-ar2 0.2 or later (`"resources": {"core": "0.2"}`); from 1.2 core-ar2 0.4, from 1.3 core-ar2 0.9, from 1.4 core-ar2 0.13.
+Needs core-ar2 0.2 or later (`"resources": {"core": "0.2"}`); from 1.2 core-ar2 0.4, from 1.3 core-ar2 0.9, from 1.4 core-ar2 0.13, from 1.5 core-ar2 0.17.
 
 ## Storage (1.1)
 
@@ -155,6 +155,11 @@ with core 0.4 (their sites overlap core's), and 1.2 does not link with core 0.3.
    change is kept and the rest are as they were.
 
 ## Results so far
+
+### 1.5
+
+- Links with core-ar2 0.17 to 0.22 (core 0.16 and older have no `core_knob_flags`), and loads as a
+  +Drive mod with drive-loader-ar2 0.12 on core-ar2 0.22. Not yet on a unit.
 
 ### 1.4 on core-ar2 0.14 (emulator only)
 

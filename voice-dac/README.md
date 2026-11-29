@@ -61,7 +61,7 @@ checked to allocate them together).
 
 ## Sites
 
-27 sites (1.2 had 34, 1.1 49), from the claims rytm-mods' registry makes for its default build
+25 sites from 1.6 (1.5 had 27, 1.2 34, 1.1 49), from the claims rytm-mods' registry makes for its default build
 (`registry/allocations.toml`, owner `0013-voice-dac`), less the 15 that only stored, loaded, cleared or
 protected the values (1.2, below); the timing, prof, burn and dbg builds' extra claims are left out.
 Also a handler on core-ar2's `ev_project`, `voice_dac_vd_project`.
@@ -75,26 +75,24 @@ Also a handler on core-ar2's `ev_project`, `voice_dac_vd_project`.
 | 0x4011fde2 | jmp | `jmp voice_dac_vs_alt` |
 | 0x401212b6 | jmp | `jmp voice_dac_route_all` |
 | 0x40121364 | jmp | `jmp voice_dac_vs_main` |
-| 0x401bfa28 | bytes | `00000000` -> `00007f00` |
+| 0x401bfa28 | bytes | the record's range maximum -> 127 (new bytes `00007f00`) |
 | 0x401bfa44 | ptr | pointer -> `voice_dac_txt_frq_long` |
 | 0x401bfa4c | ptr | pointer -> `voice_dac_txt_frq_short` |
-| 0x401bfa90 | bytes | `00000000` -> `00007f00` |
+| 0x401bfa90 | bytes | the record's range maximum -> 127 (new bytes `00007f00`) |
 | 0x401bfaac | ptr | pointer -> `voice_dac_txt_atk_long` |
 | 0x401bfab4 | ptr | pointer -> `voice_dac_txt_atk_short` |
-| 0x401bfb60 | bytes | `00000000` -> `00000700` |
+| 0x401bfb60 | bytes | the record's range maximum -> 7 (new bytes `00000700`) |
 | 0x401bfb7c | ptr | pointer -> `voice_dac_txt_typ_long` |
 | 0x401bfb84 | ptr | pointer -> `voice_dac_txt_typ_short` |
-| 0x401bfb94 | bytes | `00000000` -> `00007f00` |
+| 0x401bfb94 | bytes | the record's range maximum -> 127 (new bytes `00007f00`) |
 | 0x401bfbb0 | ptr | pointer -> `voice_dac_txt_dep_long` |
 | 0x401bfbb8 | ptr | pointer -> `voice_dac_txt_dep_short` |
-| 0x401bfbc8 | bytes | `00000000` -> `00007f00` |
+| 0x401bfbc8 | bytes | the record's range maximum -> 127 (new bytes `00007f00`) |
 | 0x401bfbe4 | ptr | pointer -> `voice_dac_txt_res_long` |
 | 0x401bfbec | ptr | pointer -> `voice_dac_txt_res_short` |
-| 0x401bfbfc | bytes | `00000000` -> `00007f00` |
+| 0x401bfbfc | bytes | the record's range maximum -> 127 (new bytes `00007f00`) |
 | 0x401bfc18 | ptr | pointer -> `voice_dac_txt_sus_long` |
 | 0x401bfc20 | ptr | pointer -> `voice_dac_txt_sus_short` |
-| 0x401c5614 | ptr | pointer -> `voice_dac_txt_pol_long` |
-| 0x401c561c | ptr | pointer -> `voice_dac_txt_pol_short` |
 
 core-ar2 0.6 entry (1.4): `core_page_fns` `voice_dac_page_fn` (page 13, DAC FILTER), whose `info`,
 `vd_page_info`, answers `page_hpf`, `page_hpf_1p` (no RES, for LP1 and HP1) or `page_hpf_off` (no FRQ
@@ -326,6 +324,7 @@ Core-ar2 0.13 gives machine slots 44..52 to mod machines, so CB TEST's record 45
 (slot 52), is no longer ours. POL's knob id is now the mod's own `__knobs` (`"knobs": 1`; the linker allocates it from 555 up), with its
 name and short name from the `core_lock_params` entry; the two `ptr` sites that renamed record 457's
 texts are gone (both ports). The other ids are unchanged (5, 7, 11..14: stock ids and dead Error
-records). Same behaviour and sound. Needs core-ar2 0.13 (`"resources": {"core": "0.13"}`). Not yet
-linked or run in the emulator or on the unit.
+records). Same behaviour and sound. Needs core-ar2 0.13 (`"resources": {"core": "0.13"}`). Links
+with core-ar2 0.13 to 0.22 (not with 0.12 or older, which have no `core_knob_looks`), and 1.6 and
+1.6-nodep load as +Drive mods with drive-loader-ar2 0.12 on core-ar2 0.22. Not yet confirmed on a unit.
 POL keeps its switch look through core 0.13's `core_knob_looks` (`voice_dac_looks`: it borrows 457's knob and 0..1 range), so the page draws as in 1.5.

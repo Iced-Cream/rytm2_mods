@@ -10,7 +10,7 @@ Needs elekloader importable (its ColdFire decoder and file reader). Writes:
 - <mod>/os1.74/<source>: each source of the mod with its include line and
   every firmware address in its code moved (comments are left alone);
 - the "1.74" entry of each mod.json's "ports": those sources, and the sites
-  with their addresses moved and their stock bytes read from 1.74.
+  with their addresses moved, their stock bytes given by length and SHA-256.
 
 1.73 stays the source of truth: change a 1.73 source, then run this again.
 
@@ -31,10 +31,11 @@ everything past the image) and the SRAM are where they were. So:
   are the same at the shifted address (but for addresses);
 - an address no rule gives is an error, named, and nothing is written.
 
-Only addresses, and stock instruction bytes at the sites, are written: no
-other firmware bytes.
+Only addresses, and the length and SHA-256 of the stock bytes at each site,
+are written: no firmware bytes.
 """
 import collections
+import hashlib
 import json
 import re
 import sys
@@ -209,12 +210,33 @@ def port_source(text, M, errors, where):
     return '\n'.join(out)
 
 
-def port_sites(sites, M, new, errors, where):
+def stock_of(s, img, errors, where):
+    """A site's 1.73 stock bytes: its "stock", or "len" bytes of the 1.73 image
+    checked against its "stock_sha256"."""
+    if 'stock' in s:
+        return bytes.fromhex(s['stock'])
+    a, n = int(s['addr'], 16), s['len']
+    old = bytes(img[a - B:a - B + n])
+    if hashlib.sha256(old).hexdigest() != s['stock_sha256'].lower():
+        errors.append('%s: site %s: 1.73 bytes do not match its stock_sha256' % (where, s['addr']))
+    return old
+
+
+def hashed(s, old):
+    """The site with its stock bytes as "len" and "stock_sha256" only: no firmware
+    bytes are written into the repository; elekloader checks the hash against
+    the user's own stock file."""
+    out = {'addr': s['addr'], 'len': len(old), 'stock_sha256': hashlib.sha256(old).hexdigest()}
+    out.update((k, v) for k, v in s.items() if k not in ('addr', 'stock', 'len', 'stock_sha256'))
+    return out
+
+
+def port_sites(sites, M, new, errors, where, img173):
     out = []
     for s in sites:
         s = dict(s)
         a = int(s['addr'], 16)
-        old = bytes.fromhex(s['stock'])
+        old = stock_of(s, img173, errors, where)
         try:
             na, _how = M(a, 'data' if s['op'] == 'ptr' else None)
         except KeyError as e:
@@ -247,8 +269,7 @@ def port_sites(sites, M, new, errors, where):
                     nb[k:k + 4] = M(w)[0].to_bytes(4, 'big')
             s['new'] = nb.hex()
         s['addr'] = '0x%08x' % na
-        s['stock'] = got.hex()
-        out.append(s)
+        out.append(hashed(s, got))
     return out
 
 
@@ -289,10 +310,14 @@ def main(stock173, stock174):
         srcs = []
         for s in mod['sources']:
             p = mdir / s
+            if s.startswith('../'):         # another mod's source (voice-dac-nodep): use its port
+                srcs.append(str(Path(s).parent / 'os1.74' / p.name))
+                continue
             writes[mdir / 'os1.74' / p.name] = port_source(p.read_text(), M, errors, '%s/%s' % (mdir.name, s))
             srcs.append('os1.74/' + p.name)
-        sites = port_sites(mod['sites'], M, imgs['1.74'], errors, mdir.name)
-        mod.setdefault('ports', {})['1.74'] = {'sources': srcs, 'sites': sites}
+        mod['sites'] = [hashed(s, stock_of(s, imgs['1.73'], errors, mdir.name)) for s in mod['sites']]
+        sites = port_sites(mod['sites'], M, imgs['1.74'], errors, mdir.name, imgs['1.73'])
+        mod.setdefault('ports', {})['1.74'] = dict(mod.get('ports', {}).get('1.74', {}), sources=srcs, sites=sites)
         writes[mj] = json.dumps(mod, indent=1) + '\n'
 
     if errors:

@@ -12,10 +12,10 @@ NO + PLAY, as for a stock kit reload, now toggles between the edited kit and the
 
 | addr | op | |
 |---|---|---|
-| 0x400cd4ae | keep2 | the instruction's address operand -> `kit_ab_toggle` (stock `4eb9400af0d2`) |
-| 0x400cd4d6 | keep2 | the instruction's address operand -> `kit_ab_kab_msg` (stock `487940255ea6`) |
-| 0x400dd5de | keep2 | the instruction's address operand -> `kit_ab_toggle` (stock `4eb9400af0d2`) |
-| 0x400dd5e6 | keep2 | the instruction's address operand -> `kit_ab_kab_msg` (stock `4879402578ae`) |
+| 0x400cd4ae | keep2 | the instruction's address operand -> `kit_ab_toggle` |
+| 0x400cd4d6 | keep2 | the instruction's address operand -> `kit_ab_kab_msg` |
+| 0x400dd5de | keep2 | the instruction's address operand -> `kit_ab_toggle` |
+| 0x400dd5e6 | keep2 | the instruction's address operand -> `kit_ab_kab_msg` |
 
 A detour is a `jmp` site over the whole stock instructions it displaces; the stub re-emits them
 as in rytm-mods. Where rytm-mods patched the address operand of a `jsr`/`lea`/`move.l #`, the

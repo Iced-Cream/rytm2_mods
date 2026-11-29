@@ -53,7 +53,7 @@ view, so DUCK and any other added page are kept too, with or without comp-previe
   claims and code its diagnostic params select are left out.
 - Every section the stub had in separate caves is `.text` here, one `.run` the linker places in
   the DDR mods area.
-- The detour at 0x401213a0 lands across `lea 0x8000e508,%a1`, which the stub re-emits before rejoining at 0x401213aa: the site takes that instruction whole (10 bytes) and nops its tail.
+- The detour at 0x401213a0 lands across a 6-byte address load, which the stub re-emits before rejoining at 0x401213aa: the site takes that instruction whole (10 bytes in all) and nops its tail.
 - `calib.inc` (rytm-mods' generated calibration tables) is copied beside the source.
 
 ## Test (on a unit)
