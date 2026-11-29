@@ -20,6 +20,7 @@
         .equ    VT_STORAGE,     0x28              | the accessor's live-sound getter
         .equ    PROJ_TRACKSEL,  48
         .equ    PROJ_KIT,       352
+        .equ    KIT_INDEX_VT,   108               | working KitSlot: current index
 
         .text
 
@@ -157,6 +158,43 @@ shared_mark_changed_set:
         jsr     kit_param_changed
         lea     16(%sp),%sp
 9:      rts
+
+        | shared_kit_record is assembled only where the including mod sets
+        | SHARED_KIT_RECORD before the include (scene-mutes, voice-dac from 1.7), so
+        | the mods that do not call it keep the bytes they were tested with.
+        .ifdef  SHARED_KIT_RECORD
+        | ------------------------------------------------------------------
+        | shared_kit_record() -> d0 = a0 = the current kit's record in the stored
+        | project image, or 0 (Z set) when the working kit has no index 0..127
+        |
+        | PROJECT_IMAGE + STORED_KITS + k * STORED_KIT_SIZE, k from the working
+        | KitSlot's vtable +108. The image persists whole, so bytes stock never
+        | touches there (KIT_SPARE_A, KIT_SPARE_B) survive saves and power cycles.
+        | Clobbers d0/d1/a0/a1.
+        | ------------------------------------------------------------------
+        .align  2
+shared_kit_record:
+        jsr     project_singleton
+        move.l  %d0,%a0
+        lea     PROJECT_WORKING_KIT(%a0),%a0
+        move.l  %a0,-(%sp)
+        move.l  (%a0),%a1
+        move.l  KIT_INDEX_VT(%a1),%a1
+        jsr     (%a1)
+        addq.l  #4,%sp
+        moveq   #127,%d1
+        cmp.l   %d0,%d1
+        bcs.s   8f
+        move.l  #STORED_KIT_SIZE,%d1
+        mulu.l  %d1,%d0
+        add.l   #PROJECT_IMAGE+STORED_KITS,%d0
+        move.l  %d0,%a0
+        rts
+8:      moveq   #0,%d0
+        move.l  %d0,%a0
+        rts
+
+        .endif
 
         | ------------------------------------------------------------------
         | shared_func_held() -> d0 non-zero while FUNC is down
