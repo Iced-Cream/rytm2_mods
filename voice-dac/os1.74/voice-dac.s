@@ -60,7 +60,9 @@
         |   flt_glyph     0x400a8584  param_knob_draw: TYP as stock's TYP glyph
         |   flt_graph     0x400d2e42  sound_page_draw: stock's FILTER graph
         | and for the caches the audio interrupt reads:
-        |   hpf_refresh   0x400a2aae  the screen's idle tick: hpf_track
+        |   hpf_refresh   ev_tick     the screen's idle tick: hpf_track (elemod
+        |                             1.6.1: core-ar2 0.17's std1 ev_tick, in place
+        |                             of rytm-mods' detour at 0x400a2aae)
         |   vd_project    ev_project  core's event after a project load or
         |                             CREATE NEW: dac_on, the caches cleared
         | and from vs_body, by jsr: bq_run (cave11) and shp_run (cave23).
@@ -255,7 +257,6 @@
         .equ    TRIG_KEYS,      16                | key ids 0..15, as 0014
         .equ    PROJ_TRACKSEL,  48                | as 0000-shared's
         .equ    VIEW_INVALIDATE, 0x40078580
-        .equ    IDLE_RESUME,    0x400a2b22
         | DAC SUM, the global field vd_dac. ProjectGlobals is the project's
         | member at +236; its vtable +52 answers the active live record, and
         | +80, called with (object, 0), is the change notice stock's routing
@@ -1585,9 +1586,10 @@ vd_raw_put:
         rts
 
         | ------------------------------------------------------------------
-        | The screen's idle tick (0x400a2aaa, about 20 a second, UI context),
-        | past its link, over its register save and the first half of the load
-        | of its first argument into a2, both re-emitted. Every voice track's filter
+        | The screen's idle tick (0x400a2aaa, about 20 a second, UI context).
+        | elemod 1.6.1: core-ar2 0.17's std1 ev_tick, f(void), which core sends
+        | from the same routine, in place of rytm-mods' detour past its link;
+        | C's convention, keeping d2-d7/a2-a6. Every voice track's filter
         | entry, from the sound its active kit holds, into hpf_track, so the audio
         | interrupt follows kit loads, pattern changes and sound loads within a
         | tick without looking up a sound itself. Then DAC SUM, from the
@@ -1597,8 +1599,6 @@ vd_raw_put:
         .globl  voice_dac_hpf_refresh
 voice_dac_hpf_refresh:
 hpf_refresh:
-        movem.l %d2/%a2-%a4,(%sp)                 | displaced
-        move.l  8(%fp),%a2                        | displaced
         lea     -8(%sp),%sp
         movem.l %d2-%d3,(%sp)
         moveq   #0,%d2                            | track
@@ -1630,7 +1630,7 @@ hpf_refresh:
         bsr.w   dac_refresh                       | DAC SUM: the active slot's
         movem.l (%sp),%d2-%d3
         lea     8(%sp),%sp
-        jmp     IDLE_RESUME                       | a2 kept: calls clobber d0/d1/a0/a1
+        rts                                       | the calls clobber d0/d1/a0/a1 only
 
         | ------------------------------------------------------------------
         | DAC SUM in the global field vd_dac, index the globals slot.

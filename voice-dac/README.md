@@ -61,14 +61,13 @@ checked to allocate them together).
 
 ## Sites
 
-25 sites from 1.6 (1.5 had 27, 1.2 34, 1.1 49), from the claims rytm-mods' registry makes for its default build
+24 sites from 1.6.1 (1.6 had 25, 1.5 27, 1.2 34, 1.1 49), from the claims rytm-mods' registry makes for its default build
 (`registry/allocations.toml`, owner `0013-voice-dac`), less the 15 that only stored, loaded, cleared or
 protected the values (1.2, below); the timing, prof, burn and dbg builds' extra claims are left out.
 Also a handler on core-ar2's `ev_project`, `voice_dac_vd_project`.
 
 | addr | op | |
 |---|---|---|
-| 0x400a2aae | jmp | `jmp voice_dac_hpf_refresh` |
 | 0x400a8584 | jmp | `jmp voice_dac_flt_glyph` |
 | 0x400d2e42 | jmp | `jmp voice_dac_flt_graph` |
 | 0x400d901c | jmp | `jmp voice_dac_dac_menu_add` |
@@ -328,3 +327,13 @@ records). Same behaviour and sound. Needs core-ar2 0.13 (`"resources": {"core": 
 with core-ar2 0.13 to 0.22 (not with 0.12 or older, which have no `core_knob_looks`), and 1.6 and
 1.6-nodep load as +Drive mods with drive-loader-ar2 0.12 on core-ar2 0.22. Not yet confirmed on a unit.
 POL keeps its switch look through core 0.13's `core_knob_looks` (`voice_dac_looks`: it borrows 457's knob and 0..1 range), so the page draws as in 1.5.
+
+### 1.6.1: core-ar2 0.17's standard events
+
+`"events": "std1"`: the idle tick that copies each voice track's filter and shaper entries into the
+audio interrupt's tables, and DAC SUM from the active globals slot, is a std1 `ev_tick` handler
+(`voice_dac_hpf_refresh`, C's convention), in place of 1.6's detour at 0x400a2aae; core-ar2 sends
+`ev_tick` from the same idle routine of the screen (0x400a2c5a on 1.74), about 20 times a second, in
+the UI task. `voice_dac_vd_project` is std1's `ev_project`, as before. The rest is 1.6. Needs
+core-ar2 0.17 (`"resources": {"core": "0.17"}`). Links with core-ar2 0.17 to 0.22 and loads as a
++Drive mod with drive-loader-ar2 0.12 on core-ar2 0.22. Not yet run in the emulator or on a unit.
