@@ -337,3 +337,43 @@ audio interrupt's tables, and DAC SUM from the active globals slot, is a std1 `e
 the UI task. `voice_dac_vd_project` is std1's `ev_project`, as before. The rest is 1.6. Needs
 core-ar2 0.17 (`"resources": {"core": "0.17"}`). Links with core-ar2 0.17 to 0.22 and loads as a
 +Drive mod with drive-loader-ar2 0.12 on core-ar2 0.22. Not yet run in the emulator or on a unit.
+
+### 1.7: abc35f7's bus shaper, its knobs FX-lockable
+
+rytm-mods-src abc35f7 adds a transient shaper on MAIN's sum: the FX track's SHAPER page, reached
+by pressing FLTR again on the FX track (behind DISTORTION) while DAC SUM is on. MIX (OFF, 1%..100%),
+the detector's HPF and LPF, TRM (0..-24 dB) over ATK and ATT, SUS and REL; the full description is
+in `mod.json`. The DSP is rytm-mods'; the port changes where it lives:
+
+- **Page.** A `core_pages` entry on page id 14, as in rytm-mods, listed behind DISTORTION by
+  `core_view_pages` with DAC FILTER's `vd_shown`. 14 is named in the entry's own bytes rather than
+  given by `"pages"`, which drive-loader-ar2 0.12 does not give a +Drive mod.
+- **Knobs.** Eight knob ids of the mod's own (`"knobs": 9`, after POL), where rytm-mods renamed
+  Error record 8 and CB TEST's and CY TEST's records, which core 0.13 gives to mod machines.
+  Their looks come from stock's UI records through `core_knob_looks` (PAN's steps; SAMPLE FINE's
+  dial on ATK, ATT, SUS and REL).
+- **Values.** Eight kit fields (`vb_mix` .. `vb_rel`, 7 bits each, 56 of the kit's 64 bits, no sound
+  bits), each holding its knob's dial (TRM 40..64). rytm-mods wrote the stored kit's spare bytes
+  instead. They travel with the kit as stock's FX parameters do, and core's write-through keeps an
+  edit over a power cycle.
+- **Locks.** Each field is `"lock": true` and `"cc": true`, which makes it an FX track parameter
+  (core-ar2 0.9), registered in `core_lock_params` on its knob. That gives p-locks with an FX trig
+  held, scene locks, performance depths, and NRPNs and CCs on the FX channel. rytm-mods could lock
+  none of them. The audio interrupt reads the values core plays, two a block (`bus_pass`:
+  `core_param_values` on track 12, so each value every 4 blocks). The idle tick's `bus_refresh` then
+  builds the gains and the filter coefficients from them (`bus_play`), so no divide or coefficient
+  work runs in the interrupt. A lock takes effect within a tick.
+
+Needs core-ar2 0.17 (`"resources": {"core": "0.17"}`), as 1.6.1. Links with core-ar2 0.17 to 0.22
+(each core built from its elekloader commit; 0.16 is refused). 1.7 and 1.7-nodep load as +Drive
+mods with drive-loader-ar2 0.12 on core-ar2 0.22, alone and with the other twelve.
+
+- rytm-emu (analog-emu 2ac0f1f), OS 1.74, core 0.22, 2026-11-29: the SHAPER page shows on the FX
+  track with DAC SUM on, its labels and values draw, and a MIX p-lock made with an FX trig held draws
+  inverted with its value. In playback, the shaper runs while the locked step's value holds and
+  stops at the next FX trig. Profiled (PC sampling, instructions, not cycles): the shaper costs about
+  1,540 instructions a block idle with both detector filters OFF and 3,140 with both on, or 1,830
+  and 3,420 with a four-track pattern and p-locks playing. Reading the locked values costs about 370
+  instructions a block while DAC SUM is on, which is about 0.75% of a block by voice-dac 1.5's
+  per-read cost on a unit.
+- Not yet on a unit or by ear.

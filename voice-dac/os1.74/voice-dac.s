@@ -165,14 +165,16 @@
         .equ    PAGE_FILTER,    6
         .equ    PAGE_HPF,       13
         .equ    BUS_FTOP,       115               | the filters' top FRQ, 10.5 kHz
-        | elemod 1.7: the SHAPER page (rytm-mods' page 14) is a page id of the
-        | mod's own ("pages": 1), and its knobs knob ids of its own ("knobs":
+        | elemod 1.7: the SHAPER page keeps rytm-mods' page id, 14, past
+        | DAC FILTER's 13, as a mod's own page id named in its core_pages
+        | bytes (no "pages", which drive-loader-ar2 0.12 does not give a
+        | +Drive mod), and its knobs are knob ids of its own ("knobs":
         | 9, POL's first), in place of the Error record 8 and CB TEST's and CY
         | TEST's records 455, 456, 458..460 rytm-mods renamed, which core 0.13
         | gives to mod machines. Its ATK and SUS are ids of their own too,
         | ID_BATK and ID_BSUS, where rytm-mods shared the DAC FILTER page's 7
         | and 14 and told them apart by the selected track. ID_OUT is TRM.
-        .equ    PAGE_BUS,       __pages
+        .equ    PAGE_BUS,       14
         .equ    ID_MIX,         __knobs + 1
         .equ    ID_HPF,         __knobs + 2
         .equ    ID_LPF,         __knobs + 3
@@ -721,6 +723,7 @@ vs_body:
         .endif
         .if     P_MODPASS
         bsr.w   mod_pass                          | elemod 1.5: the values core plays
+        bsr.w   bus_pass                          | elemod 1.7: the SHAPER's, two a block
         .else
         lea     hpf_track,%a0                     | probe build: the idle tick's values
         lea     hpf_mod,%a1                       | (hpf_track, shp_track, shp_any) as
@@ -2915,28 +2918,41 @@ shp_gain:
         | elemod 1.7: the SHAPER page, rytm-mods-src abc35f7's bus shaper (the
         | FX track's page behind DISTORTION while DAC SUM is on), on core-ar2
         | in place of rytm-mods' sites:
-        |   - the page is a core_pages entry (voice_dac_page_bus) on a page id
-        |     of the mod's own, listed behind DISTORTION by core_view_pages
+        |   - the page is a core_pages entry (voice_dac_page_bus) on page id
+        |     14, the mod's own, listed behind DISTORTION by core_view_pages
         |     (voice_dac_view_bus) with vd_shown, as DAC FILTER behind FILTER:
         |     no page vector of its own, no page key hook (hpf_cycle);
         |   - its eight knobs are knob ids of the mod's own, answered by
         |     vd_param_get, _delta and _text (voice_dac_pbus), named by
-        |     core_param_locks (voice_dac_names_bus: names only, no locks)
-        |     and drawn by core_knob_looks (voice_dac_looks_bus*, bus_ui):
-        |     PAN's steps on each, SAMPLE FINE's dial (dotted at 0) on ATK,
-        |     ATT, SUS and REL, a plain dial on MIX, HPF, LPF and TRM, as
-        |     rytm-mods set up the records it renamed;
-        |   - the values are kit fields of core's mod storage (vb_*, kit
-        |     scope, not lockable), read and written in the live kit, where
-        |     rytm-mods wrote the stored kit's spare bytes: they go with the
-        |     kit as stock's FX parameters do (SAVE KIT, RELOAD, kit copy,
-        |     SysEx), and core's write-through keeps an edit over a power
-        |     cycle. None can be p-locked, as in rytm-mods.
+        |     core_lock_params (voice_dac_lock_b*) and drawn by
+        |     core_knob_looks (voice_dac_looks_bus*, bus_ui): PAN's steps on
+        |     each, SAMPLE FINE's dial (dotted at 0) on ATK, ATT, SUS and REL,
+        |     a plain dial on MIX, HPF, LPF and TRM, as rytm-mods set up the
+        |     records it renamed;
+        |   - the values are lockable kit fields of core's mod storage (vb_*,
+        |     the FX track's parameters, core-ar2 0.9), each holding its
+        |     dial: they go with the kit as stock's FX parameters do (SAVE
+        |     KIT, RELOAD, kit copy, SysEx), core's write-through keeps an
+        |     edit over a power cycle, and they take p-locks with an FX trig
+        |     held, scene and performance locks, and NRPNs and CCs on the FX
+        |     channel, where rytm-mods could lock none of them. The audio
+        |     interrupt reads the values core plays, two a block
+        |     (bus_pass, core_param_values on track 12, so each every 4
+        |     blocks), and the idle tick's bus_refresh builds the gains and
+        |     the filters from them (bus_play), so no divide or coefficient
+        |     runs in the interrupt.
         |   bus_ours(d0 = id) -> Z set for ID_MIX..ID_REL. Clobbers d1.
         |   bus_value(d0 = id) -> d0, the live kit's value: the dial less 64
         |                         (ATK, ATT, SUS, REL -64..63; HPF and LPF
-        |                         stock's FRQ less 64; MIX less 64), TRM its
-        |                         dB, -24..0. Clobbers d0/d1/a0/a1.
+        |                         stock's FRQ less 64; MIX less 64; TRM, its
+        |                         dial 40..64, its dB, -24..0). Clobbers
+        |                         d0/d1/a0/a1.
+        |   bus_play(d0 = id) -> d0, as bus_value's, the value core plays
+        |                         (p-locks, scenes, performances), as
+        |                         bus_pass last read it, else bus_value's.
+        |                         Clobbers d0/d1/a0/a1.
+        |   bus_pass(): the audio side, from vs_body: the next two values
+        |                         into bus_pv. Keeps every register.
         |   bus_set(d0 = id, d1 = value, as bus_value's): into the live kit.
         |                         Clobbers d0/d1/a0/a1.
         |   shp_now, shp_put, bus_each: as rytm-mods', the SHAPER page told
@@ -2974,11 +2990,7 @@ bus_value:
         move.l  (%a0,%d3.l*4),-(%sp)              | the field
         jsr     core_store_get
         lea     12(%sp),%sp
-2:      cmp.l   #ID_OUT,%d2
-        bne.s   3f
-        moveq   #40,%d1                           | TRM: 0..24 is the dial's 40..64
-        add.l   %d1,%d0
-3:      moveq   #-64,%d1
+2:      moveq   #-64,%d1
         add.l   %d1,%d0
         movem.l (%sp),%d2-%d3
         lea     8(%sp),%sp
@@ -2994,9 +3006,11 @@ bus_set:
         moveq   #127,%d1
         cmp.l   #ID_OUT,%d3
         bne.s   1f
-        moveq   #-40,%d1                          | TRM: the dial's 40..64 as 0..24
-        add.l   %d1,%d2
-        moveq   #24,%d1
+        moveq   #40,%d0                           | TRM: its dial, 40..64
+        cmp.l   %d0,%d2
+        bge.s   0f
+        move.l  %d0,%d2
+0:      moveq   #64,%d1
 1:      cmp.l   %d1,%d2
         ble.s   2f
         move.l  %d1,%d2
@@ -3016,6 +3030,59 @@ bus_set:
         lea     16(%sp),%sp
 9:      movem.l (%sp),%d2-%d3
         lea     8(%sp),%sp
+        rts
+
+        .align  2
+bus_play:
+        move.l  %d0,%d1
+        sub.l   #ID_MIX,%d1
+        lea     bus_pv,%a0
+        move.l  (%a0,%d1.l*4),%d1                 | 8.8, negative: none
+        bmi.w   bus_value
+        add.l   #0x80,%d1
+        asr.l   #8,%d1
+        moveq   #-64,%d0
+        add.l   %d1,%d0
+        rts
+
+        .align  2
+bus_pass:
+        lea     -20(%sp),%sp
+        movem.l %d0-%d2/%a0-%a1,(%sp)
+        tst.l   bus_hs_ok
+        bne.s   2f
+        moveq   #0,%d2                            | the first call: the handles
+1:      lea     bus_fields,%a0
+        move.l  (%a0,%d2.l*4),-(%sp)
+        jsr     core_param_handle
+        addq.l  #4,%sp
+        lea     bus_hs,%a0
+        move.l  %d0,(%a0,%d2.l*4)
+        addq.l  #1,%d2
+        moveq   #BUS_NK,%d0
+        cmp.l   %d0,%d2
+        blt.s   1b
+        moveq   #1,%d0
+        move.l  %d0,bus_hs_ok
+2:      move.l  bus_ph,%d2                        | the next pair, 0..3
+        addq.l  #1,%d2
+        moveq   #3,%d0
+        and.l   %d0,%d2
+        move.l  %d2,bus_ph
+        lsl.l   #3,%d2                            | two longs
+        lea     bus_pv,%a0
+        pea     (%a0,%d2.l)                       | out
+        clr.l   -(%sp)                            | flags
+        moveq   #2,%d0
+        move.l  %d0,-(%sp)                        | n
+        lea     bus_hs,%a0
+        pea     (%a0,%d2.l)                       | handles
+        moveq   #12,%d0
+        move.l  %d0,-(%sp)                        | track: FX
+        jsr     core_param_values
+        lea     20(%sp),%sp
+        movem.l (%sp),%d0-%d2/%a0-%a1
+        lea     20(%sp),%sp
         rts
 
         .align  2
@@ -3067,10 +3134,8 @@ bus_vtext:
 3:      jmp     shp_text_v
 
         | ------------------------------------------------------------------
-        | The SHAPER page's knobs for core: their names (core_param_locks,
-        | label and name only) and their looks (core_knob_looks' ui, bus_ui).
-        |   bus_label(id), bus_name(id) -> a0 = d0 = the text. C's
-        |                         convention.
+        | The SHAPER page's knobs for core: their looks (core_knob_looks' ui,
+        | bus_ui); their names are core_lock_params', below.
         |   bus_ui(id) -> a0 = d0 = the knob's UI record: on the first call
         |                         (stock has built its records by any draw)
         |                         bus_ui_plain from COMP MIX's (BUS_LOOK_PLAIN)
@@ -3080,18 +3145,6 @@ bus_vtext:
         |                         its renamed records; ATK, ATT, SUS and REL
         |                         take bus_ui_dial. C's convention.
         | ------------------------------------------------------------------
-        .align  2
-bus_label:
-        lea     bus_shorts,%a0
-        bra.s   1f
-bus_name:
-        lea     bus_longs,%a0
-1:      move.l  4(%sp),%d0
-        sub.l   #ID_MIX,%d0
-        move.l  (%a0,%d0.l*4),%a0
-        move.l  %a0,%d0
-        rts
-
         .align  2
 bus_ui:
         tst.l   bus_ui_ok
@@ -3138,15 +3191,17 @@ bus_ui:
         .align  2
 bus_fields:
         .long   vb_mix, vb_hpf, vb_lpf, vb_trm, vb_atk, vb_att, vb_sus, vb_rel
-bus_shorts:
-        .long   txt_mix_short, txt_hpf_short, txt_lpf_short, txt_trm_short
-        .long   txt_atk_short, txt_att_short, txt_sus_short, txt_rel_short
-bus_longs:
-        .long   txt_mix_long, txt_hpf_long, txt_lpf_long, txt_trm_long
-        .long   txt_bsatk_long, txt_att_long, txt_bsus_long, txt_rel_long
 bus_inits:                                        | each field's init
-        .byte   0, 0, 127, 24, 64, 64, 64, 64
+        .byte   0, 0, 127, 64, 64, 64, 64, 64
         .align  2
+bus_pv:                                           | bus_pass's values, 8.8; -1 none yet
+        .long   -1, -1, -1, -1, -1, -1, -1, -1
+bus_hs:
+        .space  4 * BUS_NK
+bus_hs_ok:
+        .long   0
+bus_ph:
+        .long   0
 bus_ui_ok:
         .long   0
 bus_ui_plain:
@@ -3171,10 +3226,43 @@ voice_dac_view_bus:
         .globl  voice_dac_pbus
 voice_dac_pbus:
         .long   ID_MIX, ID_REL, vd_param_get, vd_param_delta, vd_param_text
-        | core_param_locks: their labels and names; no locks
-        .globl  voice_dac_names_bus
-voice_dac_names_bus:
-        .long   ID_MIX, ID_REL, 0, 0, 0, 0, bus_label, bus_name
+        | core_lock_params: {field, knob id, min, max, short name, name,
+        | category}, each field its dial
+        .globl  voice_dac_lock_bmix, voice_dac_lock_bhpf, voice_dac_lock_blpf
+        .globl  voice_dac_lock_btrm, voice_dac_lock_batk, voice_dac_lock_batt
+        .globl  voice_dac_lock_bsus, voice_dac_lock_brel
+voice_dac_lock_bmix:
+        .long   vb_mix, ID_MIX
+        .word   0, 127
+        .long   txt_mix_short, txt_mix_long, txt_cat
+voice_dac_lock_bhpf:
+        .long   vb_hpf, ID_HPF
+        .word   0, 127
+        .long   txt_hpf_short, txt_hpf_long, txt_cat
+voice_dac_lock_blpf:
+        .long   vb_lpf, ID_LPF
+        .word   0, 127
+        .long   txt_lpf_short, txt_lpf_long, txt_cat
+voice_dac_lock_btrm:
+        .long   vb_trm, ID_OUT
+        .word   40, 64
+        .long   txt_trm_short, txt_trm_long, txt_cat
+voice_dac_lock_batk:
+        .long   vb_atk, ID_BATK
+        .word   0, 127
+        .long   txt_atk_short, txt_bsatk_long, txt_cat
+voice_dac_lock_batt:
+        .long   vb_att, ID_ATT
+        .word   0, 127
+        .long   txt_att_short, txt_att_long, txt_cat
+voice_dac_lock_bsus:
+        .long   vb_sus, ID_BSUS
+        .word   0, 127
+        .long   txt_sus_short, txt_bsus_long, txt_cat
+voice_dac_lock_brel:
+        .long   vb_rel, ID_REL
+        .word   0, 127
+        .long   txt_rel_short, txt_rel_long, txt_cat
         | core_knob_looks: {first, last, look, ui, min, max}; TRM's dial
         | spans 40..64, -24..0 dB
         .globl  voice_dac_looks_bus, voice_dac_looks_bus_trm, voice_dac_looks_bus_dial
@@ -3676,7 +3764,7 @@ bmulh:
 
 
         | ------------------------------------------------------------------
-        | cave25: bus_refresh (elemod 1.7: the live kit's fields, bus_value), and
+        | cave25: bus_refresh (elemod 1.7: the values core plays, bus_play), and
         | bus_outw(d0 = OUT, dB), from it: bus_out, OUT's gain, Q31, 0 dB just
         | under 1.0. A value past -24..0 reads 0 dB. Clobbers d0/d1/a0.
         | ------------------------------------------------------------------
@@ -3701,18 +3789,18 @@ bus_outw:
         .align  2
 bus_refresh:
         move.l  #ID_BSUS,%d0
-        jsr     bus_value
+        jsr     bus_play
         and.l   #0xff,%d0
         move.l  %d0,-(%sp)
         move.l  #ID_BATK,%d0
-        jsr     bus_value
+        jsr     bus_play
         and.l   #0xff,%d0
         lsl.l   #8,%d0
         or.l    (%sp)+,%d0
         swap    %d0
         move.l  %d0,-(%sp)
         move.l  #ID_MIX,%d0
-        jsr     bus_value
+        jsr     bus_play
         moveq   #-64,%d1
         cmp.l   %d1,%d0
         beq.s   1f
@@ -3724,7 +3812,7 @@ bus_refresh:
 2:      move.l  %d0,-(%sp)                        | ATK << 24 | SUS << 16 | 1
         jsr     bus_krow                          | ATT's and REL's times
         move.l  #ID_OUT,%d0
-        jsr     bus_value
+        jsr     bus_play
         jsr     bus_outw                          | OUT's gain
         jsr     bus_mixw                          | OUT x MIX, and the filters
         move.l  (%sp)+,%d0                        | elemod 1.7: then the gate, so
@@ -3789,7 +3877,7 @@ bus_mixw:
         lea     -8(%sp),%sp
         movem.l %d2-%d3,(%sp)
         move.l  #ID_MIX,%d0
-        jsr     bus_value
+        jsr     bus_play
         moveq   #64,%d1
         add.l   %d1,%d0                           | MIX, 0..127
 1:      move.l  #16909320,%d1                     | 2^31 / 127
@@ -3832,12 +3920,12 @@ bus_krow:
         lea     -12(%sp),%sp
         movem.l %d2-%d4,(%sp)
         move.l  #ID_ATT,%d0
-        jsr     bus_value
+        jsr     bus_play
         move.l  #17476,%d2                        | 20 ms
         bsr.s   1f
         move.l  %d3,bus_kr+4                      | Es's attack
         move.l  #ID_REL,%d0
-        jsr     bus_value
+        jsr     bus_play
         move.l  #1165,%d2                         | 300 ms
         bsr.s   1f
         move.l  %d3,bus_kr+12                     | Eh's release
@@ -3995,7 +4083,7 @@ bus_fltw:
         movem.l %d2/%a2,(%sp)
         moveq   #0,%d2
         move.l  #ID_HPF,%d0
-        jsr     bus_value
+        jsr     bus_play
         add.l   #64,%d0                           | stock's FRQ scale, 0 OFF
         beq.s   2f
         moveq   #BUS_FTOP,%d1
@@ -4006,7 +4094,7 @@ bus_fltw:
         bsr.s   bus_fcoef
         moveq   #1,%d2
 2:      move.l  #ID_LPF,%d0
-        jsr     bus_value
+        jsr     bus_play
         add.l   #64,%d0
         moveq   #BUS_FTOP,%d1
         cmp.l   %d1,%d0

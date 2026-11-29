@@ -27,6 +27,13 @@ cores hold. voice-dac 1.6.1 and scene-mutes take core's std1 events where rytm-m
 routine. ctrl-in-perf (rytm-mods-src 0017) and scene-mutes (0018) are new. Each mod names the
 earliest core-ar2 it works with in `"resources": {"core": ...}` (none: any); see Core versions below.
 
+From v1.7, voice-dac 1.7 (and 1.7-nodep) adds rytm-mods-src abc35f7's bus shaper: a SHAPER page on
+the FX track, behind DISTORTION while DAC SUM is on, shaping MAIN's sum of the voices and the delay
+and reverb returns. Its eight knobs are knob ids of the mod's own and its values eight kit fields
+(56 of the kit's 64 bits, no sound bits). Where rytm-mods could not lock them, here they are the FX
+track's parameters: p-locks with an FX trig held, scene locks, performance depths, and NRPNs and
+CCs on the FX channel. It still needs core-ar2 0.17.
+
 No firmware is included: no OS files, sections, dumps or built `.syx`/`.elemod` files. The
 mods name firmware routines by address only (`include/ar2-1.73.inc`, `include/ar2-1.74.inc`), and their `mod.json`
 sites give the stock instructions they replace by length and SHA-256 only (`"len"`, `"stock_sha256"`),
@@ -141,7 +148,7 @@ python3 -m elekloader.patch --stock "$STOCK" --mod mods/core-ar2/out/core-0.22.e
 ```
 
 Leave out any mod you don't want from `MODS`. With all thirteen, voice-dac must be
-`voice-dac-nodep`: voice-dac 1.6 with DEP (39 sound bits), lfo-rnd 1.5 (16) and core's LFO destination
+`voice-dac-nodep`: voice-dac 1.7 with DEP (39 sound bits), lfo-rnd 1.5 (16) and core's LFO destination
 field (7) need 62 of the 56 bits a sound has, so `elekloader.patch` refuses it. Use `voice-dac` (with DEP)
 in a build without lfo-rnd. Keep `rytm-mods.lock.json` and pass it again
 for every later build: it says where each mod's settings live in your projects, kits and
@@ -179,7 +186,7 @@ drive-loader-ar2 0.12 on core-ar2 0.22.
 | euclid-accents, velocity-humanise | 0.4 | core's parameters (`core_params`) |
 | lfo-rnd 1.5 | 0.17 | core's knob flags (`core_knob_flags`) |
 | scene-mutes | 0.17 | std1 `ev_mute`, at the entry of track_mute_set that rytm-mods detours |
-| voice-dac 1.6.1, voice-dac 1.6.1-nodep | 0.17 | std1 `ev_tick` (the idle routine its HPF refresh hooked) and `ev_project`; also core's knob looks (0.13) |
+| voice-dac 1.7, voice-dac 1.7-nodep | 0.17 | std1 `ev_tick` (the idle routine its HPF refresh hooked) and `ev_project`; also core's knob looks (0.13) and the SHAPER's lockable kit fields, the FX track's parameters (0.9) |
 
 No std1 event matches the other hooks: ctrl-all's knob handler needs the out flag and the FUNC and
 track state that `ev_param_turn` does not carry; the audio hooks of comp-preview, main-rms,
@@ -203,11 +210,11 @@ hooks have no event.
 | 0006-comp-preview | `comp-preview/` | hardware-verified | 1.1, its preview in core-ar2 0.4's COMP list: **confirmed on a unit** on OS 1.74, also beside duck; 1.0 matches label by label, **confirmed on a unit** |
 | 0009-main-rms | `main-rms/` | built (MANUAL: display checked on the device) | matches label by label; **confirmed on a unit** |
 | 0010-kit-ab | `kit-ab/` | hardware-verified | matches label by label; **confirmed on a unit** |
-| 0013-voice-dac | `voice-dac/` | hardware-verified | default build only (no timing, prof, burn or dbg); abc35f7's bus shaper not yet ported (to come as 1.7); 1.6.1 and 1.6.1-nodep, the HPF refresh and project hook on core-ar2 0.17's std1 events: links with core 0.17 to 0.22, not yet confirmed on a unit; 1.6 and 1.6-nodep, POL on the mod's own knob id (core-ar2 0.13): linked with core 0.13 to 0.22; 1.5-nodep on core-ar2 0.10, its knobs core parameters: **confirmed on a unit** on OS 1.74 (CCs, velocity and aftertouch routes, scene lock, LFO on DAC FRQ with a smooth slow sweep, kept over kit save and power cycles; a step-1 p-lock made while stopped plays from the second loop, a core limit); 1.5 with DEP: **confirmed on a unit** on OS 1.74 (defaults, DEP knob, CC and popups, LP1/HP1 shelves, LFO on DAC DEP); 1.1, MrScruff's update (76ae299): matches label by label but for three names where sections meet; 1.4 (3a98e23, knobs follow TYP) on core-ar2 0.6: **confirmed on a unit** on OS 1.74; 1.3 on core-ar2 0.4's pages and 1.2, settings in core-ar2 0.3's storage: **confirmed on a unit** on OS 1.74; 1.0 **confirmed on a unit** |
+| 0013-voice-dac | `voice-dac/` | hardware-verified | default build only (no timing, prof, burn or dbg); 1.7 and 1.7-nodep, abc35f7's bus shaper (the FX track's SHAPER page, its knobs FX-lockable): links with core 0.17 to 0.22 and loads from +Drive on drive-loader 0.12 with core 0.22; in the emulator the page shows with DAC SUM on, a MIX p-lock on an FX trig draws as a lock and runs the shaper on its steps in playback, and reading the locked values costs about 370 instructions a block; not yet on a unit or by ear; 1.6.1 and 1.6.1-nodep, the HPF refresh and project hook on core-ar2 0.17's std1 events: links with core 0.17 to 0.22, not yet confirmed on a unit; 1.6 and 1.6-nodep, POL on the mod's own knob id (core-ar2 0.13): linked with core 0.13 to 0.22; 1.5-nodep on core-ar2 0.10, its knobs core parameters: **confirmed on a unit** on OS 1.74 (CCs, velocity and aftertouch routes, scene lock, LFO on DAC FRQ with a smooth slow sweep, kept over kit save and power cycles; a step-1 p-lock made while stopped plays from the second loop, a core limit); 1.5 with DEP: **confirmed on a unit** on OS 1.74 (defaults, DEP knob, CC and popups, LP1/HP1 shelves, LFO on DAC DEP); 1.1, MrScruff's update (76ae299): matches label by label but for three names where sections meet; 1.4 (3a98e23, knobs follow TYP) on core-ar2 0.6: **confirmed on a unit** on OS 1.74; 1.3 on core-ar2 0.4's pages and 1.2, settings in core-ar2 0.3's storage: **confirmed on a unit** on OS 1.74; 1.0 **confirmed on a unit** |
 | 0017-ctrl-in-perf | `ctrl-in-perf/` | built | 1.0: code unchanged; links with core-ar2 0.1 to 0.22; not yet run in the emulator or on a unit |
 | 0018-scene-mutes | `scene-mutes/` | built | 1.0: takes core-ar2 0.17's ev_mute where rytm-mods detours track_mute_set (needs core 0.17); not yet run in the emulator or on a unit |
 
-Every mod on rytm-mods-src main (71f1ce1) is ported, but for abc35f7's bus shaper in 0013-voice-dac, which is to follow as voice-dac 1.7. "Matches label by label": `tools/verify_port.py`
+Every mod on rytm-mods-src main (71f1ce1) is ported, abc35f7's bus shaper in 0013-voice-dac as voice-dac 1.7. "Matches label by label": `tools/verify_port.py`
 re-assembles rytm-mods' own code, checks it equals rytm-mods-src's default build ("T2"), then
 compares each label's instructions with the port's, every address named by its label. For all
 eleven, in the full build (core-ar2 with every port, as in Build above): every byte it changes
