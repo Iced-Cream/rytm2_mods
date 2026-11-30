@@ -52,4 +52,7 @@ Two sites, as rytm-mods' detours (OS 1.73 addresses; 1.74's are in mod.json `por
 
 - Links with every core-ar2 from 0.1 to 0.22 on OS 1.74; loads as a +Drive mod with
   drive-loader-ar2 0.12 on core-ar2 0.22 (`elekloader.drive check`).
-- Not yet run in the emulator or on a unit.
+- On a unit (Analog Rytm MKII, OS 1.74, core-ar2 0.22, 2026-11-29, each step first passing in the
+  emulator): PERF DEST appears in CV mode, steps OFF to PF12 and is hidden in OFF mode; PF1 is kept
+  over a power cycle. Not checked with core 0.22: a real CV on the CTRL IN jack, EXPR mode and
+  CONTROL INPUT 2.

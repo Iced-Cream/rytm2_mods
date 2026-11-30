@@ -74,4 +74,7 @@ and `std_mute` (core-ar2's ev_mute) -> `scene_mutes_tms_hook`.
 
 - Links with core-ar2 0.17 to 0.22 on OS 1.74; loads as a +Drive mod with drive-loader-ar2 0.12 on
   core-ar2 0.22 (`elekloader.drive check`).
-- Not yet run in the emulator or on a unit.
+- On a unit (Analog Rytm MKII, OS 1.74, core-ar2 0.22, 2026-11-29, each step first passing in the
+  emulator): with a scene mask on BD and SD, engaging the scene silences them; a CH mute made by hand
+  while the scene is engaged stays after disengaging. Not checked with core 0.22: CLEAR ALL, CC and
+  NRPN engage, kit change, a power cycle.

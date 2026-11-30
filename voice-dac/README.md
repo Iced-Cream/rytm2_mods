@@ -336,7 +336,9 @@ audio interrupt's tables, and DAC SUM from the active globals slot, is a std1 `e
 `ev_tick` from the same idle routine of the screen (0x400a2c5a on 1.74), about 20 times a second, in
 the UI task. `voice_dac_vd_project` is std1's `ev_project`, as before. The rest is 1.6. Needs
 core-ar2 0.17 (`"resources": {"core": "0.17"}`). Links with core-ar2 0.17 to 0.22 and loads as a
-+Drive mod with drive-loader-ar2 0.12 on core-ar2 0.22. Not yet run in the emulator or on a unit.
++Drive mod with drive-loader-ar2 0.12 on core-ar2 0.22. On a unit (OS 1.74, core 0.22, 2026-11-30, 1.6.1-nodep): DAC FILTER reaches the audio
+interrupt's table on the idle tick and after a project load, and is kept with DAC SUM through a kit
+save, a project save and a project load. Not checked: 1.6.1 with DEP, by ear, from +Drive.
 
 ### 1.7: abc35f7's bus shaper, its knobs FX-lockable
 
@@ -376,4 +378,7 @@ mods with drive-loader-ar2 0.12 on core-ar2 0.22, alone and with the other twelv
   and 3,420 with a four-track pattern and p-locks playing. Reading the locked values costs about 370
   instructions a block while DAC SUM is on, which is about 0.75% of a block by voice-dac 1.5's
   per-read cost on a unit.
-- Not yet on a unit or by ear.
+- On a unit (OS 1.74, core 0.22, 2026-11-29, 1.7 with DEP): the SHAPER page and its eight knobs answer,
+  CC values show and are kept through save and reload, a MIX p-lock, a scene lock and a performance depth
+  register, and a listening check passed. Not checked: NRPN, the values over a power cycle, from +Drive,
+  1.7-nodep.

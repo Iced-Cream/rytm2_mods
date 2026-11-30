@@ -159,7 +159,9 @@ with core 0.4 (their sites overlap core's), and 1.2 does not link with core 0.3.
 ### 1.5
 
 - Links with core-ar2 0.17 to 0.22 (core 0.16 and older have no `core_knob_flags`), and loads as a
-  +Drive mod with drive-loader-ar2 0.12 on core-ar2 0.22. Not yet on a unit.
+  +Drive mod with drive-loader-ar2 0.12 on core-ar2 0.22. On a unit (OS 1.74, core 0.22, 2026-11-29): DS1's list opens by a turn, YES commits,
+  NO cancels, settings are kept through save and reload, and BD's hits vary in level. Not checked: by
+  ear, over a power cycle, from +Drive.
 
 ### 1.4 on core-ar2 0.14 (emulator only)
 
