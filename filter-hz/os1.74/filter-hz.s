@@ -20,7 +20,8 @@
         | ------------------------------------------------------------------
         | param_value_text, where it tail-calls the record's text formatter.
         |
-        | Reached by a jmp over `lea %a2@(20),%a0; movel %d3,%sp@(32)`, after
+        | Reached by a jmp over the formatter's address load and the buffer's
+        | store into the argument slot, after
         | stock's own check has accepted the value. d4 is the id, d2 the value in
         | 8.8, d3 the output buffer; the frame still holds d2-d4/a2-a3, so d2 and
         | d3 are free once read and the epilogue restores them.

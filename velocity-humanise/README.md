@@ -14,7 +14,7 @@ On the TRIG page, hold FUNC and turn VEL: the label reads RND and the knob selec
 |---|---|---|
 | 0x4009afa0 | jmp | `jmp velocity_humanise_vel_humanise` |
 | 0x400a8f98 | jmp | `jmp velocity_humanise_vel_label_gate` |
-| 0x400a87b6 | keep2 | the instruction's address operand -> `velocity_humanise_vel_get_ui` (stock `4eb9400bfd20`) |
+| 0x400a87b6 | keep2 | the instruction's address operand -> `velocity_humanise_vel_get_ui` |
 
 core-ar2 0.4 entry (1.2): `core_params` `velocity_humanise_params` (id 30, VEL: `vel_amount_gate`, `vel_text_gate`), in place of 1.1's detours at the entries of param_apply_delta and param_value_text.
 

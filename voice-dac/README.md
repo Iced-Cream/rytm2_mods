@@ -61,40 +61,37 @@ checked to allocate them together).
 
 ## Sites
 
-27 sites (1.2 had 34, 1.1 49), from the claims rytm-mods' registry makes for its default build
+24 sites from 1.6.1 (1.6 had 25, 1.5 27, 1.2 34, 1.1 49), from the claims rytm-mods' registry makes for its default build
 (`registry/allocations.toml`, owner `0013-voice-dac`), less the 15 that only stored, loaded, cleared or
 protected the values (1.2, below); the timing, prof, burn and dbg builds' extra claims are left out.
 Also a handler on core-ar2's `ev_project`, `voice_dac_vd_project`.
 
 | addr | op | |
 |---|---|---|
-| 0x400a2aae | jmp | `jmp voice_dac_hpf_refresh` |
 | 0x400a8584 | jmp | `jmp voice_dac_flt_glyph` |
 | 0x400d2e42 | jmp | `jmp voice_dac_flt_graph` |
 | 0x400d901c | jmp | `jmp voice_dac_dac_menu_add` |
 | 0x4011fde2 | jmp | `jmp voice_dac_vs_alt` |
 | 0x401212b6 | jmp | `jmp voice_dac_route_all` |
 | 0x40121364 | jmp | `jmp voice_dac_vs_main` |
-| 0x401bfa28 | bytes | `00000000` -> `00007f00` |
+| 0x401bfa28 | bytes | the record's range maximum -> 127 (new bytes `00007f00`) |
 | 0x401bfa44 | ptr | pointer -> `voice_dac_txt_frq_long` |
 | 0x401bfa4c | ptr | pointer -> `voice_dac_txt_frq_short` |
-| 0x401bfa90 | bytes | `00000000` -> `00007f00` |
+| 0x401bfa90 | bytes | the record's range maximum -> 127 (new bytes `00007f00`) |
 | 0x401bfaac | ptr | pointer -> `voice_dac_txt_atk_long` |
 | 0x401bfab4 | ptr | pointer -> `voice_dac_txt_atk_short` |
-| 0x401bfb60 | bytes | `00000000` -> `00000700` |
+| 0x401bfb60 | bytes | the record's range maximum -> 7 (new bytes `00000700`) |
 | 0x401bfb7c | ptr | pointer -> `voice_dac_txt_typ_long` |
 | 0x401bfb84 | ptr | pointer -> `voice_dac_txt_typ_short` |
-| 0x401bfb94 | bytes | `00000000` -> `00007f00` |
+| 0x401bfb94 | bytes | the record's range maximum -> 127 (new bytes `00007f00`) |
 | 0x401bfbb0 | ptr | pointer -> `voice_dac_txt_dep_long` |
 | 0x401bfbb8 | ptr | pointer -> `voice_dac_txt_dep_short` |
-| 0x401bfbc8 | bytes | `00000000` -> `00007f00` |
+| 0x401bfbc8 | bytes | the record's range maximum -> 127 (new bytes `00007f00`) |
 | 0x401bfbe4 | ptr | pointer -> `voice_dac_txt_res_long` |
 | 0x401bfbec | ptr | pointer -> `voice_dac_txt_res_short` |
-| 0x401bfbfc | bytes | `00000000` -> `00007f00` |
+| 0x401bfbfc | bytes | the record's range maximum -> 127 (new bytes `00007f00`) |
 | 0x401bfc18 | ptr | pointer -> `voice_dac_txt_sus_long` |
 | 0x401bfc20 | ptr | pointer -> `voice_dac_txt_sus_short` |
-| 0x401c5614 | ptr | pointer -> `voice_dac_txt_pol_long` |
-| 0x401c561c | ptr | pointer -> `voice_dac_txt_pol_short` |
 
 core-ar2 0.6 entry (1.4): `core_page_fns` `voice_dac_page_fn` (page 13, DAC FILTER), whose `info`,
 `vd_page_info`, answers `page_hpf`, `page_hpf_1p` (no RES, for LP1 and HP1) or `page_hpf_off` (no FRQ
@@ -319,3 +316,64 @@ yet run on a unit.
 - rytm-emu (3c4c42c), the full build (core-ar2 with all eleven ports): DAC SUM switched ON, FILTER twice opens DAC FILTER, then 16 MIDI notes and pad hits: the main output and the modelled analog voices recorded sample-for-sample identical to T2 (both differ from stock); all 21 screens pixel-identical to T2.
 - Hardware: on an Analog Rytm MKII, 2026-10-14, in the full build (core-ar2 with all eleven ports): DAC SUM on and off, compared by
   ear with rytm-mods' own build: the same on both.
+
+### 1.6: POL on a mod-kept id (core 0.13)
+
+Core-ar2 0.13 gives machine slots 44..52 to mod machines, so CB TEST's record 457, which POL borrowed
+(slot 52), is no longer ours. POL's knob id is now the mod's own `__knobs` (`"knobs": 1`; the linker allocates it from 555 up), with its
+name and short name from the `core_lock_params` entry; the two `ptr` sites that renamed record 457's
+texts are gone (both ports). The other ids are unchanged (5, 7, 11..14: stock ids and dead Error
+records). Same behaviour and sound. Needs core-ar2 0.13 (`"resources": {"core": "0.13"}`). Links
+with core-ar2 0.13 to 0.22 (not with 0.12 or older, which have no `core_knob_looks`), and 1.6 and
+1.6-nodep load as +Drive mods with drive-loader-ar2 0.12 on core-ar2 0.22. Not yet confirmed on a unit.
+POL keeps its switch look through core 0.13's `core_knob_looks` (`voice_dac_looks`: it borrows 457's knob and 0..1 range), so the page draws as in 1.5.
+
+### 1.6.1: core-ar2 0.17's standard events
+
+`"events": "std1"`: the idle tick that copies each voice track's filter and shaper entries into the
+audio interrupt's tables, and DAC SUM from the active globals slot, is a std1 `ev_tick` handler
+(`voice_dac_hpf_refresh`, C's convention), in place of 1.6's detour at 0x400a2aae; core-ar2 sends
+`ev_tick` from the same idle routine of the screen (0x400a2c5a on 1.74), about 20 times a second, in
+the UI task. `voice_dac_vd_project` is std1's `ev_project`, as before. The rest is 1.6. Needs
+core-ar2 0.17 (`"resources": {"core": "0.17"}`). Links with core-ar2 0.17 to 0.22 and loads as a
++Drive mod with drive-loader-ar2 0.12 on core-ar2 0.22. Not yet run in the emulator or on a unit.
+
+### 1.7: abc35f7's bus shaper, its knobs FX-lockable
+
+rytm-mods-src abc35f7 adds a transient shaper on MAIN's sum: the FX track's SHAPER page, reached
+by pressing FLTR again on the FX track (behind DISTORTION) while DAC SUM is on. MIX (OFF, 1%..100%),
+the detector's HPF and LPF, TRM (0..-24 dB) over ATK and ATT, SUS and REL; the full description is
+in `mod.json`. The DSP is rytm-mods'; the port changes where it lives:
+
+- **Page.** A `core_pages` entry on page id 14, as in rytm-mods, listed behind DISTORTION by
+  `core_view_pages` with DAC FILTER's `vd_shown`. 14 is named in the entry's own bytes rather than
+  given by `"pages"`, which drive-loader-ar2 0.12 does not give a +Drive mod.
+- **Knobs.** Eight knob ids of the mod's own (`"knobs": 9`, after POL), where rytm-mods renamed
+  Error record 8 and CB TEST's and CY TEST's records, which core 0.13 gives to mod machines.
+  Their looks come from stock's UI records through `core_knob_looks` (PAN's steps; SAMPLE FINE's
+  dial on ATK, ATT, SUS and REL).
+- **Values.** Eight kit fields (`vb_mix` .. `vb_rel`, 7 bits each, 56 of the kit's 64 bits, no sound
+  bits), each holding its knob's dial (TRM 40..64). rytm-mods wrote the stored kit's spare bytes
+  instead. They travel with the kit as stock's FX parameters do, and core's write-through keeps an
+  edit over a power cycle.
+- **Locks.** Each field is `"lock": true` and `"cc": true`, which makes it an FX track parameter
+  (core-ar2 0.9), registered in `core_lock_params` on its knob. That gives p-locks with an FX trig
+  held, scene locks, performance depths, and NRPNs and CCs on the FX channel. rytm-mods could lock
+  none of them. The audio interrupt reads the values core plays, two a block (`bus_pass`:
+  `core_param_values` on track 12, so each value every 4 blocks). The idle tick's `bus_refresh` then
+  builds the gains and the filter coefficients from them (`bus_play`), so no divide or coefficient
+  work runs in the interrupt. A lock takes effect within a tick.
+
+Needs core-ar2 0.17 (`"resources": {"core": "0.17"}`), as 1.6.1. Links with core-ar2 0.17 to 0.22
+(each core built from its elekloader commit; 0.16 is refused). 1.7 and 1.7-nodep load as +Drive
+mods with drive-loader-ar2 0.12 on core-ar2 0.22, alone and with the other twelve.
+
+- rytm-emu (analog-emu 2ac0f1f), OS 1.74, core 0.22, 2026-11-29: the SHAPER page shows on the FX
+  track with DAC SUM on, its labels and values draw, and a MIX p-lock made with an FX trig held draws
+  inverted with its value. In playback, the shaper runs while the locked step's value holds and
+  stops at the next FX trig. Profiled (PC sampling, instructions, not cycles): the shaper costs about
+  1,540 instructions a block idle with both detector filters OFF and 3,140 with both on, or 1,830
+  and 3,420 with a four-track pattern and p-locks playing. Reading the locked values costs about 370
+  instructions a block while DAC SUM is on, which is about 0.75% of a block by voice-dac 1.5's
+  per-read cost on a unit.
+- Not yet on a unit or by ear.

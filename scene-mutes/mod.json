@@ -1,0 +1,109 @@
+{
+ "id": "scene-mutes",
+ "version": "1.0",
+ "title": "Scenes that set the track mutes",
+ "category": "Performance",
+ "author": "MrScruff (rytm-mods); elemod port: Iced-Cream",
+ "license": "GPL-2.0-only",
+ "description": "With SCENE held, FUNC + T1..T13 toggles that track (T13 is FX) in the edited scene's mute mask; the first toggle marks the scene as one that sets mutes. FUNC + pad still picks a scene to edit without engaging it, so a mask can be set silently. While FUNC is held in scene edit, T1..T13 light for the tracks the edited scene mutes. Engaging a marked scene replaces the mutes with its mask; an unmarked scene, or none, puts back the mutes from before the first scene. A mute changed by hand or by MIDI while a scene is engaged goes into that saved state too. <CLEAR> drops the edited scene's mask and mark, <CLEAR ALL> every scene's. SceneEditView's key and LED slots and its two clear invokers are repointed; the entry of kit_scene_set_active is detoured and core-ar2's ev_mute (from core 0.17, at track_mute_set's entry) records a mute changed while a scene is engaged, so pads, CC 92, NRPN and Overbridge all engage scenes through the one wrapper. Every mute change goes through track_mute_set with echo 0. The marks and masks live in the current kit's record in the stored project image, in bytes stock never touches, so they persist with the project and follow kit changes; edits to them are saved at once and RELOAD does not revert them. See re/subsystems/scenes-mutes.md. Port of rytm-mods 0018-scene-mutes.",
+ "device": "analog-rytm-mk2",
+ "os": "1.73",
+ "sources": [
+  "scene-mutes.s"
+ ],
+ "events": "std1",
+ "subscribe": [
+  {
+   "event": "ev_mute",
+   "fn": "scene_mutes_tms_hook",
+   "order": 50
+  }
+ ],
+ "sites": [
+  {
+   "addr": "0x400a7d04",
+   "len": 8,
+   "stock_sha256": "57ce6a873a72d55110bfba4569069ecc773810ea4134eb9191e9c6c1ccaa0714",
+   "op": "jmp",
+   "target": "scene_mutes_ksa_hook"
+  },
+  {
+   "addr": "0x400d0a08",
+   "len": 6,
+   "stock_sha256": "ba788b21bf90a5004beb446e43c4aabc4351c3e5ca96584d5fa8413929dc5932",
+   "op": "keep2",
+   "target": "scene_mutes_sm_clear"
+  },
+  {
+   "addr": "0x400d0a90",
+   "len": 6,
+   "stock_sha256": "4fc01430f54839e4e23eb1aaa6e40b605bb4574c6feb858794d851a68611c3c3",
+   "op": "keep2",
+   "target": "scene_mutes_sm_clear_all"
+  },
+  {
+   "addr": "0x401e2c40",
+   "len": 4,
+   "stock_sha256": "454ae5bd9ef04b323264de84fee6373ae3cd999879fe818c8d52efa6588f516c",
+   "op": "ptr",
+   "target": "scene_mutes_sm_keys"
+  },
+  {
+   "addr": "0x401e2c4c",
+   "len": 4,
+   "stock_sha256": "7b309f7aa88f53cc1b8e248265cb9839d4e76a1b05bfc3bc4fdb35a8dc98a8d5",
+   "op": "ptr",
+   "target": "scene_mutes_sm_leds"
+  }
+ ],
+ "requires": [
+  "core"
+ ],
+ "ports": {
+  "1.74": {
+   "sources": [
+    "os1.74/scene-mutes.s"
+   ],
+   "sites": [
+    {
+     "addr": "0x400a7d70",
+     "len": 8,
+     "stock_sha256": "57ce6a873a72d55110bfba4569069ecc773810ea4134eb9191e9c6c1ccaa0714",
+     "op": "jmp",
+     "target": "scene_mutes_ksa_hook"
+    },
+    {
+     "addr": "0x400d0a74",
+     "len": 6,
+     "stock_sha256": "aaa20c34b3e3858707146896a6ad298423fc1353dab5508d53ade55c81df053d",
+     "op": "keep2",
+     "target": "scene_mutes_sm_clear"
+    },
+    {
+     "addr": "0x400d0afc",
+     "len": 6,
+     "stock_sha256": "86fb8046df5fa8c4fb4c998d7f7ccf45391683aa1bf84d6d4f74be826ae9327e",
+     "op": "keep2",
+     "target": "scene_mutes_sm_clear_all"
+    },
+    {
+     "addr": "0x401e2ef0",
+     "len": 4,
+     "stock_sha256": "da60c2717c5d346627a0c46eb9259bf53e3c15633ac179df175bfe612ce654f8",
+     "op": "ptr",
+     "target": "scene_mutes_sm_keys"
+    },
+    {
+     "addr": "0x401e2efc",
+     "len": 4,
+     "stock_sha256": "6cfd50feb01ea00f8c2d4233c18e133f556758905afb7fb477afb0f18b4bfe9d",
+     "op": "ptr",
+     "target": "scene_mutes_sm_leds"
+    }
+   ]
+  }
+ },
+ "resources": {
+  "core": "0.17"
+ }
+}

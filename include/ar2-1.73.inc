@@ -2,10 +2,13 @@
 | Analog Rytm MKII OS 1.73, main OS sha256 28d9ef40c895e03f17dfce096543109adaf708947392db72818fc2a412d685d6
 | Addresses and constants only.
 
+        .equ    LED_REGION_TRIGS, 0x00000001   | const, verified
         .equ    TRIG_BIT_TRIG, 0x00000001   | const, verified
+        .equ    LED_REGION_PADS, 0x00000002   | const, verified
         .equ    TRIG_BIT_LOCK, 0x00000004   | const, inferred
         .equ    TRIG_BIT_ACCENT, 0x00000008   | const, verified
         .equ    TRIG_BIT_SWING, 0x00000010   | const, verified
+        .equ    KEY_SCENE, 0x00000013   | const, verified
         .equ    MICROTIMING_MAX, 0x00000017   | const, verified
         .equ    MICROTIMING_UNIT_TICKS, 0x00000019   | const, verified
         .equ    TRIG_BIT_SLIDE, 0x00000020   | const, verified
@@ -15,8 +18,15 @@
         .equ    KEY_RIGHT, 0x00000041   | const, verified
         .equ    KEY_FUNC, 0x00000080   | const, verified
         .equ    KEY_TRK, 0x00000086   | const, verified
+        .equ    KEY_PAD0, 0x00000090   | const, verified
+        .equ    PROJECT_WORKING_KIT, 0x00000160   | const, verified
         .equ    PARAM_ID_BOOL_OP, 0x000001d3   | const, verified
         .equ    STEP_TICKS, 0x00000258   | const, verified
+        .equ    KIT_SPARE_A, 0x00000832   | const, verified
+        .equ    KIT_SPARE_B, 0x00000902   | const, verified
+        .equ    KIT_ACTIVE_SCENE, 0x0000097e   | const, verified
+        .equ    STORED_KIT_SIZE, 0x00000a32   | const, verified
+        .equ    STORED_KITS, 0x0019d3fb   | const, verified
         .equ    fpga_status_bit5, 0x4000076a   | fn, verified
         .equ    param_tables_build, 0x40006cd8   | fn, verified
         .equ    param_container_index, 0x40006ea8   | fn, verified
@@ -57,6 +67,7 @@
         .equ    param_edit_resume, 0x4003a048   | data, verified
         .equ    page_cycle_after_invalidate, 0x4003ab9c   | data, verified
         .equ    sound_apply_step_locks, 0x4003b8aa   | fn, verified
+        .equ    pattern_grid_view_leds, 0x4003bec4   | fn, verified
         .equ    pattern_grid_view_keys, 0x4003cc94   | fn, inferred
         .equ    microtiming_menu_draw, 0x40044ef4   | fn, verified
         .equ    microtiming_clamp_lo, 0x40045136   | data, verified
@@ -70,7 +81,14 @@
         .equ    text_draw, 0x400714e0   | fn, verified
         .equ    bitmap_draw, 0x40071674   | fn, verified
         .equ    text_font, 0x40071b7c   | fn, verified
+        .equ    key_code, 0x40071e90   | fn, verified
+        .equ    key_pressed, 0x40071ee8   | fn, verified
+        .equ    key_flag3, 0x40071ef4   | fn, inferred
+        .equ    key_func, 0x40071f24   | fn, verified
         .equ    popup_ctor, 0x400766e8   | fn, verified
+        .equ    view_leds_base, 0x4007839c   | fn, verified
+        .equ    view_keys_base, 0x400783ce   | fn, verified
+        .equ    view_stack_leds, 0x4007910e   | fn, verified
         .equ    view_show_popup, 0x400793f6   | fn, verified
         .equ    control_frame_send, 0x4007a538   | fn, verified
         .equ    control_frame_dma_start, 0x4007a5c6   | fn, inferred
@@ -90,9 +108,14 @@
         .equ    getFadeStep, 0x4009e580   | fn, verified
         .equ    lfo_block, 0x4009e790   | fn, verified
         .equ    lfo_mod_block, 0x4009e790   | fn, verified
+        .equ    led_set, 0x400a053e   | fn, verified
+        .equ    led_pass, 0x400a0c80   | fn, verified
         .equ    kit_param_set, 0x400a6422   | fn, verified
         .equ    kit_apply, 0x400a6538   | fn, inferred
         .equ    kit_track_sound, 0x400a675e   | fn, verified
+        .equ    kit_scene_active, 0x400a6f70   | fn, verified
+        .equ    kit_scene_set_active, 0x400a7d04   | fn, verified
+        .equ    kit_scene_set_active_body, 0x400a7d0c   | data, verified
         .equ    param_knob_draw, 0x400a857c   | fn, verified
         .equ    param_knob_draw_body, 0x400a8584   | data, verified
         .equ    param_value_text, 0x400a85e0   | fn, verified
@@ -116,10 +139,22 @@
         .equ    pattern_track, 0x400ab232   | fn, verified
         .equ    lock_pool_set, 0x400ac670   | fn, verified
         .equ    track_selection, 0x400ae426   | fn, verified
+        .equ    project_obj_ec, 0x400ae432   | fn, verified
+        .equ    project_kit, 0x400ae45e   | fn, verified
         .equ    current_track_pattern, 0x400af076   | fn, verified
         .equ    kit_reload, 0x400af0d2   | fn, verified
         .equ    param_target_for_track, 0x400af4ae   | fn, verified
         .equ    track_index_of, 0x400b68d2   | fn, verified
+        .equ    mute_mask_get, 0x400b6cf8   | fn, verified
+        .equ    track_is_muted, 0x400b6d28   | fn, verified
+        .equ    track_mute_set_silent, 0x400b6d6c   | fn, verified
+        .equ    track_mute_set, 0x400b786c   | fn, verified
+        .equ    track_mute_set_body, 0x400b7874   | data, verified
+        .equ    track_mute_toggle, 0x400b79ca   | fn, verified
+        .equ    scene_lock_remove, 0x400b86f0   | fn, verified
+        .equ    scene_clear, 0x400b878e   | fn, verified
+        .equ    scenes_clear_all, 0x400b8800   | fn, verified
+        .equ    scene_lock_set, 0x400b8872   | fn, verified
         .equ    sound_randomize_values, 0x400bc506   | fn, verified
         .equ    sound_randomize, 0x400bc5f2   | fn, verified
         .equ    env_reset_get, 0x400bceb4   | fn, verified
@@ -141,10 +176,18 @@
         .equ    trig_place_lock, 0x400c262c   | fn, verified
         .equ    euclid_bake, 0x400c3c0e   | fn, verified
         .equ    euclid_bake_body, 0x400c3c16   | data, verified
+        .equ    keyboard_view_keys, 0x400c7b18   | fn, verified
         .equ    top_bar_draw, 0x400c827a   | fn, verified
         .equ    view_lfo_page_count, 0x400cb02a   | data, verified
+        .equ    scene_edit_view_ctor, 0x400d0754   | fn, verified
+        .equ    scene_edit_leds, 0x400d0bda   | fn, verified
+        .equ    scene_edit_clear_invoker, 0x400d0dd4   | fn, verified
+        .equ    scene_edit_clear_all_invoker, 0x400d0e6e   | fn, verified
+        .equ    scene_edit_draw, 0x400d115e   | fn, inferred
+        .equ    scene_edit_keys, 0x400d130c   | fn, verified
         .equ    euclid_toggle_handler, 0x400d1c10   | fn, verified
         .equ    sound_page_draw, 0x400d2e1a   | fn, verified
+        .equ    select_track, 0x400d4b34   | fn, verified
         .equ    kit_reload_key, 0x400dd546   | fn, verified
         .equ    env_reset_menu_change, 0x400ef83a   | fn, verified
         .equ    track_menu_ctor, 0x400f9b38   | fn, verified
@@ -216,6 +259,7 @@
         .equ    shared_ptr_release, 0x40170a0c   | fn, verified
         .equ    project_singleton, 0x4017f83e   | fn, verified
         .equ    view_list_open, 0x4018193c   | fn, verified
+        .equ    led_manager, 0x4018212a   | fn, verified
         .equ    kit_mark, 0x401969ba   | fn, inferred
         .equ    kit_working_data, 0x401969e4   | fn, verified
         .equ    bitmap_set_make, 0x401b7cd0   | fn, verified
@@ -238,7 +282,12 @@
         .equ    parameter_set_vtables, 0x401dcaf8   | data, verified
         .equ    SOUND_PARAM_SET_VT, 0x401dcb74   | const, verified
         .equ    TRIG_PARAM_SET_VT, 0x401dcc6c   | const, verified
+        .equ    vt_track_mute_changed, 0x401df028   | data, verified
+        .equ    vt_track_solo_changed, 0x401df038   | data, verified
+        .equ    vt_scene_changed, 0x401df4fc   | data, verified
         .equ    comp_view_knob_draw, 0x401e123c   | data, verified
+        .equ    keyboard_view_vtable, 0x401e14e8   | data, verified
+        .equ    scene_edit_view_vtable, 0x401e2c38   | data, verified
         .equ    params_seq_note_view_vtable, 0x401e2e98   | data, verified
         .equ    track_selection_view_vtable, 0x401e36f0   | data, verified
         .equ    env_reset_labels, 0x401e8ecc   | data, verified
@@ -256,6 +305,7 @@
         .equ    machine_engine_table, 0x4029037c   | data, verified
         .equ    voice_owner_track, 0x40290dd8   | data, verified
         .equ    filter_type_icon_pixels, 0x402b21a0   | data, verified
+        .equ    PROJECT_IMAGE, 0x405c8f20   | data, verified
         .equ    text_ctx, 0x417e389c   | data, verified
         .equ    lfo_state_base, 0x41942554   | data, inferred
         .equ    PARAM_INFO_BASE, 0x419a4888   | const, verified

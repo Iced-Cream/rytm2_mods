@@ -17,9 +17,9 @@ Every write goes through stock's own setters.
 ## How it hooks
 
 One site, the same as rytm-mods' detour: 0x400f9e96 in TrackMenuView's constructor, the epilogue's
-`movem.l %sp@(24),%d2-%d6/%a2-%fp` (6 bytes), becomes `jmp slice_loop_menu_add`. The stub builds
+register restore (6 bytes), becomes `jmp slice_loop_menu_add`. The stub builds
 one more menu item exactly as SAVE TRACK's is built (same std::function managers, label, action and
-an empty icon), appends it, re-emits the `movem.l` and rejoins at 0x400f9e9c.
+an empty icon), appends it, re-emits the register restore and rejoins at 0x400f9e9c.
 
 ## Changes from rytm-mods
 

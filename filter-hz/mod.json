@@ -14,7 +14,8 @@
  "sites": [
   {
    "addr": "0x400a8648",
-   "stock": "41ea00142f430020",
+   "len": 8,
+   "stock_sha256": "f08a5394f726a8f4773d5695b9807dc82b76b38d0f0379253281fba25625729c",
    "op": "jmp",
    "target": "filter_hz_gate"
   }
@@ -30,7 +31,8 @@
    "sites": [
     {
      "addr": "0x400a86b4",
-     "stock": "41ea00142f430020",
+     "len": 8,
+     "stock_sha256": "f08a5394f726a8f4773d5695b9807dc82b76b38d0f0379253281fba25625729c",
      "op": "jmp",
      "target": "filter_hz_gate"
     }

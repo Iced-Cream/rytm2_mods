@@ -45,6 +45,14 @@
         | so zero is 0, 0, +; shp_track holds each track's for the audio
         | interrupt.
         |
+        | The FX track's SHAPER page (page 14, reached by pressing FLTR again
+        | while DAC SUM is on) is a shaper on MAIN's sum, the voices and the
+        | delay and reverb returns: MIX, HPF, LPF and TRM over ATK, ATT, SUS
+        | and REL, one set a kit in the current kit's stored record. bus_sum
+        | takes the place of the sum while MIX is above 0: the detector's
+        | filter and level (bus_band, bus_det), the followers and gain
+        | (bus_gains), MIX's blend and the soft clip (bus_clip).
+        |
         | Three detours, and a fourth in the timing build:
         |   route_all     0x401212b6  the route mask store: every voice off main
         |   vs_main       0x40121364  after the receive buffer fills: the filter,
@@ -60,10 +68,13 @@
         |   flt_glyph     0x400a8584  param_knob_draw: TYP as stock's TYP glyph
         |   flt_graph     0x400d2e42  sound_page_draw: stock's FILTER graph
         | and for the caches the audio interrupt reads:
-        |   hpf_refresh   0x400a2aae  the screen's idle tick: hpf_track
+        |   hpf_refresh   ev_tick     the screen's idle tick: hpf_track (elemod
+        |                             1.6.1: core-ar2 0.17's std1 ev_tick, in place
+        |                             of rytm-mods' detour at 0x400a2aae)
         |   vd_project    ev_project  core's event after a project load or
         |                             CREATE NEW: dac_on, the caches cleared
-        | and from vs_body, by jsr: bq_run (cave11) and shp_run (cave23).
+        | and from vs_body, by jsr: bq_run (cave11), shp_run (cave23) and
+        | bus_sum (cave21); from hpf_refresh, bus_refresh (cave25).
         | elemod 1.2: the sites that only stored, loaded, cleared or protected
         | the values - sound_save, sound_load, sound_init_defaults, the
         | globals' load and save, the sound push and the route menus' amount
@@ -102,7 +113,7 @@
         .equ    OUT_STRIDE,     64
 
         .equ    ROUTE_RESUME,   0x401212bc
-        .equ    MAIN_RESUME,    0x4012136c        | after `lea 0x4013f56c,%a0`
+        .equ    MAIN_RESUME,    0x4012136c        | after the address load of MAIN_LEA into a0
         .equ    MAIN_LEA,       0x4013f56c
         .equ    ALT_FILL,       0x4010e944        | the other path's fill
         .equ    ALT_RESUME,     0x4011fde8
@@ -153,14 +164,37 @@
         | renamed; their container index stays -1.
         .equ    PAGE_FILTER,    6
         .equ    PAGE_HPF,       13
+        .equ    BUS_FTOP,       115               | the filters' top FRQ, 10.5 kHz
+        | elemod 1.7: the SHAPER page keeps rytm-mods' page id, 14, past
+        | DAC FILTER's 13, as a mod's own page id named in its core_pages
+        | bytes (no "pages", which drive-loader-ar2 0.12 does not give a
+        | +Drive mod), and its knobs are knob ids of its own ("knobs":
+        | 9, POL's first), in place of the Error record 8 and CB TEST's and CY
+        | TEST's records 455, 456, 458..460 rytm-mods renamed, which core 0.13
+        | gives to mod machines. Its ATK and SUS are ids of their own too,
+        | ID_BATK and ID_BSUS, where rytm-mods shared the DAC FILTER page's 7
+        | and 14 and told them apart by the selected track. ID_OUT is TRM.
+        .equ    PAGE_BUS,       14
+        .equ    ID_MIX,         __knobs + 1
+        .equ    ID_HPF,         __knobs + 2
+        .equ    ID_LPF,         __knobs + 3
+        .equ    ID_OUT,         __knobs + 4
+        .equ    ID_BATK,        __knobs + 5
+        .equ    ID_ATT,         __knobs + 6
+        .equ    ID_BSUS,        __knobs + 7
+        .equ    ID_REL,         __knobs + 8
+        .equ    BUS_NK,         8                 | the bus's knobs, ID_MIX..ID_REL
+        .equ    BUS_LOOK_PLAIN, 94                | COMP MIX: a plain 0..127 dial
         .equ    ID_FRQ,         5
         .equ    ID_TYP,         11
         .equ    ID_DEP,         12
         .equ    ID_RES,         13
         .equ    ID_ATK,         7                 | Error, renamed
         .equ    ID_SUS,         14                | Error, renamed
-        .equ    ID_POL,         457               | CB TEST's CB_OSC_SELECT, renamed: the
-                                                  | TEST machines are hidden
+        .equ    ID_POL,         __knobs           | POL's knob id: the linker gives the mod
+                                                  | its own run of knob ids ("knobs": 1),
+                                                  | in place of record 457 (CB TEST, slot 52),
+                                                  | which core 0.13 gives to mod machines
         .equ    ID_STOCK_PAN,   62                | its encoder feel, for ATK and SUS
         .equ    ID_STOCK_FINE,  40                | SAMPLE FINE: its dial, dotted at 0
         .equ    PI_DRAW,        0x24              | RAM record: the knob's draw callback
@@ -168,8 +202,9 @@
         .equ    ID_STOCK_TYP,   49                | glyph and graph ours borrow
         .equ    ID_STOCK_RES,   48
         .equ    PARAM_INFO,     0x419a4888        | RAM records, 0x54 bytes an id: +4 and
-        .equ    PI_STRIDE,      0x54              | +8 the encoder's range (8.8), +0x10
-                                                  | its acceleration profile's pointer
+        .equ    PI_STRIDE,      0x54              | +8 the encoder's step setting (1 and
+                                                  | 2 on PAN and FRQ, not a value range),
+                                                  | +0x10 its acceleration profile's pointer
         | TYP values: OFF, then stock's FILTER types in its order, each its
         | stock TYP index + 1. LP1 and HP1 are the 1-pole section; the others
         | a biquad each.
@@ -229,11 +264,17 @@
         | GLOBAL_LIVE + 228 k; vd_dac's index is that slot
         .equ    GLOBAL_LIVE,    0x413192ff
         .equ    GLOBAL_STRIDE,  228
-        .equ    SHP_K_RF,       35494783        | Ef's release, 40 ms
-        .equ    SHP_K_AS,       93353822        | Es's attack, 15 ms
-        .equ    SHP_K_RS,       9523193        | Es's release, 150 ms
-        .equ    SHP_K_RH,       4766887        | Eh's release, 300 ms
         .equ    SHP_GATE,       2147484        | -60 dBFS
+        .equ    SQRT2_1,        889516852      | sqrt(2) - 1, Q31
+        .equ    BUS_KA,         1214191102     | 0.2 ms attack, 8 frames
+        .equ    BUS_KNEE,       0x00800000     | 0.5, -6 dBFS, 1/128 down
+        .equ    BUS_ONE,        0x01000000     | the bus gain's 1.0, Q24
+        | elemod 1.7: the bus shaper's values, kit fields (core-ar2's mod
+        | storage, kit scope), each its knob's dial: MIX, HPF and LPF 0..127
+        | (LPF init 127, OFF), TRM 0..24 for -24..0 dB (init 24, 0 dB), ATK,
+        | ATT, SUS and REL 0..127 (init 64, the centre).
+        .extern vb_mix, vb_hpf, vb_lpf, vb_trm, vb_atk, vb_att, vb_sus, vb_rel
+        .extern core_current_kit_item, core_knob_stock_ui
         | The fields' zero, as a hpf_track entry: TYP << 24 + FRQ << 16
         | + DEP << 8 (| begins a comment here, so the fields are added). FRQ is
         | stock's default, 127.
@@ -253,7 +294,6 @@
         .equ    TRIG_KEYS,      16                | key ids 0..15, as 0014
         .equ    PROJ_TRACKSEL,  48                | as 0000-shared's
         .equ    VIEW_INVALIDATE, 0x40078514
-        .equ    IDLE_RESUME,    0x400a2ab6
         | DAC SUM, the global field vd_dac. ProjectGlobals is the project's
         | member at +236; its vtable +52 answers the active live record, and
         | +80, called with (object, 0), is the change notice stock's routing
@@ -619,6 +659,49 @@ vd_hf:
         .endif
 
         .align  2
+        | plain_sum t: the frames' sums into the PRE pair; t non-zero
+        | multiplies PRE by OUT (d7), whose cL and cR already carry it
+        | (sum_out, cave27).
+        .macro  plain_sum t
+        moveq   #FRAMES-1,%d5
+4:      move.l  %a4,%a2
+        move.l  (%a1),%d0
+        lsl.l   #8,%d0
+        .if     \t
+        mac.l   %d0,%d7,%acc0                     | PRE L times OUT
+        .else
+        move.l  %d0,%acc0                         | PRE L, Q31
+        .endif
+        move.l  4(%a1),%d0
+        lsl.l   #8,%d0
+        .if     \t
+        mac.l   %d0,%d7,%acc1                     | PRE R times OUT
+        .else
+        move.l  %d0,%acc1                         | PRE R, Q31
+        .endif
+        move.l  (%a2)+,%d1                        | cL, slot 0
+        .irp    i,0,1,2,3,4,5,6,7
+        move.l  4*\i(%a3),%d0                     | y
+        msac.l  %d0,%d1,(%a2)+,%d1,%acc0          | L; d1 = cR
+        msac.l  %d0,%d1,(%a2)+,%d1,%acc1          | R; d1 = the next cL
+        .endr
+        movclr.l %acc0,%d2
+        movclr.l %acc1,%d3
+        .if     P_TIMING
+        .irp    side,%d2,%d3
+        tpeak   \side
+        .endr
+        .endif
+        lsr.l   #8,%d2
+        move.l  %d2,(%a1)+
+        lsr.l   #8,%d3
+        move.l  %d3,(%a1)+
+        lea     OUT_STRIDE-8(%a1),%a1
+        lea     RXSTRIDE(%a3),%a3
+        subq.l  #1,%d5
+        bpl.w   4b
+        .endm
+
 vs_body:
         .if     P_TIMING
         jsr     t_start
@@ -640,6 +723,7 @@ vs_body:
         .endif
         .if     P_MODPASS
         bsr.w   mod_pass                          | elemod 1.5: the values core plays
+        bsr.w   bus_pass                          | elemod 1.7: the SHAPER's, two a block
         .else
         lea     hpf_track,%a0                     | probe build: the idle tick's values
         lea     hpf_mod,%a1                       | (hpf_track, shp_track, shp_any) as
@@ -988,6 +1072,16 @@ filter_single:
         | as the consumer's msac of the returns reflects (measured against
         | stock over USB, 2026-09-28). Each (cL, cR) loads during the multiply
         | before it; the last load reads the word past the table, unused.
+        | Below 0 dB, OUT trims both: each (cL, cR) is multiplied by it once a
+        | block and PRE by it in the loop. While the current kit's bus shaper
+        | is set, bus_sum sums instead (the timing build's peak counters see
+        | only this loop's sums).
+        tst.l   bus_shp
+        beq.s   1f
+        lea     COEF(%sp),%a4
+        jsr     bus_sum
+        bra.w   10f
+1:      clr.l   bus_state+20                      | off: primed again when on
         move.l  OUT_IDX,%d0
         moveq   #11,%d1
         lsl.l   %d1,%d0
@@ -995,35 +1089,12 @@ filter_single:
         move.l  %d0,%a1
         lea     RXBUF+8,%a3
         lea     COEF(%sp),%a4                     | the filter used a4
-        moveq   #FRAMES-1,%d5
-4:      move.l  %a4,%a2
-        move.l  (%a1),%d0
-        lsl.l   #8,%d0
-        move.l  %d0,%acc0                         | PRE L, Q31
-        move.l  4(%a1),%d0
-        lsl.l   #8,%d0
-        move.l  %d0,%acc1                         | PRE R, Q31
-        move.l  (%a2)+,%d1                        | cL, slot 0
-        .irp    i,0,1,2,3,4,5,6,7
-        move.l  4*\i(%a3),%d0                     | y
-        msac.l  %d0,%d1,(%a2)+,%d1,%acc0          | L; d1 = cR
-        msac.l  %d0,%d1,(%a2)+,%d1,%acc1          | R; d1 = the next cL
-        .endr
-        movclr.l %acc0,%d2
-        movclr.l %acc1,%d3
-        .if     P_TIMING
-        .irp    side,%d2,%d3
-        tpeak   \side
-        .endr
-        .endif
-        lsr.l   #8,%d2
-        move.l  %d2,(%a1)+
-        lsr.l   #8,%d3
-        move.l  %d3,(%a1)+
-        lea     OUT_STRIDE-8(%a1),%a1
-        lea     RXSTRIDE(%a3),%a3
-        subq.l  #1,%d5
-        bpl.w   4b
+        move.l  bus_out,%d7                       | OUT
+        cmp.l   #0x7fffffff,%d7
+        beq.s   2f                                | 0 dB: the sum as it is
+        jsr     sum_out                           | else trimmed by OUT
+        bra.w   10f
+2:      plain_sum 0
 10:
 
         move.l  (%sp)+,%d0
@@ -1043,11 +1114,15 @@ filter_single:
         | vs_body's run and the interval between
         | interrupts, in DMA timer 0 ticks, on voice slot 7's word - USB
         | channel 10 - as (tag << 24) | (data << 8):
-        |   frames 0 mod 4  0xa5, vs_body's run
-        |   frames 1 mod 4  0x5a, the interval since the last block, / 4
-        |   frames 2 mod 4  0x3c, the block's largest |sum| on either side, Q31
+        |   frames 0 mod 8  0xa5, vs_body's run
+        |   frames 1 mod 8  0x5a, the interval since the last block, / 4
+        |   frames 2 mod 8  0x3c, the block's largest |sum| on either side, Q31
         |                   >> 15 (65535 is full scale)
-        |   frames 3 mod 4  0xc3, how many side-frames reached full scale
+        |   frames 3 mod 8  0xc3, how many side-frames reached full scale
+        |   frames 4..7     0x61..0x64, bus_sum's marks (cave31): the run so
+        |                   far before bus_band, bus_det and bus_gains, and
+        |                   after bus_gains; the last block's while the bus
+        |                   shaper is off
         | each held at 0xffff. t_end keeps the words, and t_emit - detoured after
         | the FX sends and before USB (0x40121396), on the main path only -
         | writes this block's over slot 7, which only USB, and the sampler,
@@ -1101,8 +1176,8 @@ t_end:
         lea     16(%sp),%sp
         rts
 
-        | t_emit: reached by a jmp over `addql #4,%sp; movel %d2,%sp@` and the
-        | first half of `jsr 0x4010e650`, all re-emitted.
+        | t_emit: reached by a jmp over a stack pop, the store of d2 into the
+        | argument slot and the first half of the call to 0x4010e650, all re-emitted.
         .align  2
 t_emit:
         addq.l  #4,%sp                            | displaced
@@ -1111,7 +1186,7 @@ t_emit:
         lea     -16(%sp),%sp
         movem.l %d0-%d2/%a0,(%sp)
         lea     RXBUF+T_SLOT,%a0
-        moveq   #FRAMES/4-1,%d2
+        moveq   #FRAMES/8-1,%d2
 2:      move.l  t_w_run,%d0
         move.l  %d0,(%a0)
         move.l  t_w_iv,%d0
@@ -1120,7 +1195,15 @@ t_emit:
         move.l  %d0,2*RXSTRIDE(%a0)
         move.l  t_w_clip,%d0
         move.l  %d0,3*RXSTRIDE(%a0)
-        lea     4*RXSTRIDE(%a0),%a0
+        move.l  t_m0,%d0
+        move.l  %d0,4*RXSTRIDE(%a0)
+        move.l  t_m1,%d0
+        move.l  %d0,5*RXSTRIDE(%a0)
+        move.l  t_m2,%d0
+        move.l  %d0,6*RXSTRIDE(%a0)
+        move.l  t_m3,%d0
+        move.l  %d0,7*RXSTRIDE(%a0)
+        lea     8*RXSTRIDE(%a0),%a0
         subq.l  #1,%d2
         bpl.s   2b
         movem.l (%sp),%d0-%d2/%a0
@@ -1166,6 +1249,42 @@ t_w_pk: .long   0
 t_w_clip: .long 0
 t_pk:   .long   0
 t_clip: .long   0
+
+        | ------------------------------------------------------------------
+        | cave31: bus_sum's stage marks, the timing build's. bus_sum calls
+        | t_bp, t_dt and t_gn in place of bus_band, bus_det and bus_gains;
+        | each marks the run so far, as t_emit's words, then goes on to its
+        | routine, and t_gn marks again after bus_gains. Each keeps every
+        | register; the routines see the stack as from bus_sum but for
+        | t_gn's return address.
+        | ------------------------------------------------------------------
+        .text                     | elemod: was .section .tstg,"ax"
+        .macro  tmark w, tag
+        move.l  %d0,-(%sp)
+        move.l  DTCN0,%d0
+        sub.l   t_0,%d0
+        lsl.l   #8,%d0
+        or.l    #\tag << 24,%d0
+        move.l  %d0,\w
+        move.l  (%sp)+,%d0
+        .endm
+        .align  2
+t_bp:   tmark   t_m0, 0x61
+        tst.l   bus_flt                           | as bus_sum tests it
+        beq.s   1f
+        jmp     bus_band
+1:      rts
+t_dt:   tmark   t_m1, 0x62
+        jmp     bus_det
+t_gn:   tmark   t_m2, 0x63
+        jsr     bus_gains
+        tmark   t_m3, 0x64
+        rts
+        .align  2
+t_m0:   .long   0
+t_m1:   .long   0
+t_m2:   .long   0
+t_m3:   .long   0
         .text
         .endif
 
@@ -1223,12 +1342,12 @@ page_hpf_off:
         .else
         .equ    ID_DEPK,        0                 | without DEP: an empty slot
         .endif
-        | core_params: the page's ids, 5, 7, 11..14 and 457
-        .globl  voice_dac_p5, voice_dac_p7, voice_dac_p11, voice_dac_p457
+        | core_params: the page's ids, 5, 7, 11..14 and POL's knob id
+        .globl  voice_dac_p5, voice_dac_p7, voice_dac_p11, voice_dac_pol
 voice_dac_p5:   .long   ID_FRQ, ID_FRQ, vd_param_get, vd_param_delta, vd_param_text
 voice_dac_p7:   .long   ID_ATK, ID_ATK, vd_param_get, vd_param_delta, vd_param_text
 voice_dac_p11:  .long   ID_TYP, ID_SUS, vd_param_get, vd_param_delta, vd_param_text
-voice_dac_p457: .long   ID_POL, ID_POL, vd_param_get, vd_param_delta, vd_param_text
+voice_dac_pol: .long   ID_POL, ID_POL, vd_param_get, vd_param_delta, vd_param_text
         | core_lock_params (elemod 1.5): {field, knob id, min, max, short
         | name, name, category}. The short names are the page's labels.
         .globl  voice_dac_lock_typ, voice_dac_lock_frq, voice_dac_lock_res
@@ -1265,6 +1384,12 @@ voice_dac_lock_dep:
         .word   0, DEP_FULL
         .long   txt_dep_short, txt_dep_long, txt_cat
         .endif
+        | core_knob_looks (core 0.13): POL draws as CB TEST's switch, 457's
+        | knob and range (0..1), as it did on record 457 itself.
+        .globl  voice_dac_looks
+        .align  2
+voice_dac_looks:
+        .long   ID_POL, ID_POL, 457, 0, 0, 0
 txt_cat:
         .asciz  "DAC"
         .align  2
@@ -1577,9 +1702,10 @@ vd_raw_put:
         rts
 
         | ------------------------------------------------------------------
-        | The screen's idle tick (0x400a2aaa, about 20 a second, UI context),
-        | past its link, over `moveml %d2/%a2-%a4,%sp@` and the first half of
-        | `moveal %fp@(8),%a2`, both re-emitted. Every voice track's filter
+        | The screen's idle tick (0x400a2aaa, about 20 a second, UI context).
+        | elemod 1.6.1: core-ar2 0.17's std1 ev_tick, f(void), which core sends
+        | from the same routine, in place of rytm-mods' detour past its link;
+        | C's convention, keeping d2-d7/a2-a6. Every voice track's filter
         | entry, from the sound its active kit holds, into hpf_track, so the audio
         | interrupt follows kit loads, pattern changes and sound loads within a
         | tick without looking up a sound itself. Then DAC SUM, from the
@@ -1589,8 +1715,6 @@ vd_raw_put:
         .globl  voice_dac_hpf_refresh
 voice_dac_hpf_refresh:
 hpf_refresh:
-        movem.l %d2/%a2-%a4,(%sp)                 | displaced
-        move.l  8(%fp),%a2                        | displaced
         lea     -8(%sp),%sp
         movem.l %d2-%d3,(%sp)
         moveq   #0,%d2                            | track
@@ -1619,10 +1743,11 @@ hpf_refresh:
         and.l   #0xffff0000,%d0
         move.l  %d0,shp_any
         jsr     flt_knobs
+        jsr     bus_refresh                       | elemod 1.7: the bus shaper's
         bsr.w   dac_refresh                       | DAC SUM: the active slot's
         movem.l (%sp),%d2-%d3
         lea     8(%sp),%sp
-        jmp     IDLE_RESUME                       | a2 kept: calls clobber d0/d1/a0/a1
+        rts                                       | the calls clobber d0/d1/a0/a1 only
 
         | ------------------------------------------------------------------
         | DAC SUM in the global field vd_dac, index the globals slot.
@@ -1690,6 +1815,7 @@ vd_project:
         subq.l  #1,%d0
         bne.s   1b
         clr.l   shp_any
+        clr.l   bus_shp                           | elemod 1.7: the bus shaper, off
         lea     hpf_mod,%a0                       | elemod 1.5: hpf_mod, shp_mod,
         moveq   #VOICE_TRACKS * 2 + 1,%d0         | shp_mod_any
 2:      clr.l   (%a0)+
@@ -1719,6 +1845,12 @@ dac_active:
 
 txt_page:
         .asciz  "DAC FILTER"
+txt_bus_page:
+        .asciz  "SHAPER"
+txt_bsatk_long:
+        .asciz  "Shaper Attack"
+txt_bsus_long:
+        .asciz  "Shaper Sustain"
         .globl  voice_dac_txt_frq_long
 voice_dac_txt_frq_long:
 txt_frq_long:
@@ -1775,6 +1907,26 @@ txt_pol_long:
 voice_dac_txt_pol_short:
 txt_pol_short:
         .asciz  "POL"
+txt_att_long:
+        .asciz  "Attack Time"
+txt_att_short:
+        .asciz  "ATT"
+txt_rel_long:
+        .asciz  "Release Time"
+txt_rel_short:
+        .asciz  "REL"
+txt_lpf_long:
+        .asciz  "Detector LPF"
+txt_lpf_short:
+        .asciz  "LPF"
+txt_hpf_long:
+        .asciz  "Detector HPF"
+txt_hpf_short:
+        .asciz  "HPF"
+txt_trm_long:
+        .asciz  "Wet Trim"
+txt_trm_short:
+        .asciz  "TRM"
 txt_full:
         .asciz  "FULL"
 txt_db:
@@ -1795,7 +1947,7 @@ gaintab:
         | ------------------------------------------------------------------
         | dac_menu_add: AudioRoutingMenuView's item list, after USB TO MAIN.
         |
-        | Reached by a jmp over `moveal %a4@,%a0; pea 0x2`, re-emitted after.
+        | Reached by a jmp over the vtable load through a4 and the push of 2, re-emitted after.
         | USB OUT's item sequence follows unchanged but for its three invokers
         | and the allocator: USB TO MAIN's sequence left its item in a3, where
         | the others keep mem_new. The changer's storage holds the view itself
@@ -2477,6 +2629,7 @@ bq_pk:
         | on captured voices there. Once a block, from the block's peak level:
         |   Ef  instant attack, 40 ms release    Es  15 ms attack, 150 ms release
         |   Eh  instant attack, 300 ms release
+        | (shp_k_voice)
         | t = dB(Ef / Es) and s = dB(Eh / Ef), each clipped to 0..12 dB, and
         |   gain = ATK / 64 * 12 dB * t / 12 dB + SUS / 64 * 12 dB * s / 12 dB
         | capped at +6 dB and -24 dB, 0 dB below -60 dBFS on Eh. A block's own
@@ -2540,7 +2693,36 @@ shp_run:
         tst.l   %d1
         bpl.s   4f
         move.l  #0x7fffffff,%d1                   | -1.0 negated
-4:      tst.l   20(%a3)
+4:      lea     shp_k_voice,%a0
+        bsr.w   shp_follow
+        move.l  %a2,%a4
+26:     .irp    i,0,1,2,3,4,5,6,7
+        move.l  RXSTRIDE*\i(%a4),%d1
+        mac.l   %d1,%d0,%acc2
+        movclr.l %acc2,%d1
+        add.l   %d1,%d1
+        sats.l  %d1
+        move.l  %d1,RXSTRIDE*\i(%a4)
+        add.l   %d2,%d0
+        .endr
+        lea     8*RXSTRIDE(%a4),%a4
+        cmpa.l  %a5,%a4
+        bne.w   26b
+9:      addq.l  #1,%d7
+        moveq   #8,%d0
+        cmp.l   %d0,%d7
+        blt.w   1b
+        rts
+
+        | shp_follow(d1 = the block's peak, a3 = the state, 24 B, d3 = ATK,
+        | d4 = SUS, a0 = shp_k_voice, the follower times): the followers
+        | moved, and d0 = the gain for the block's first frame, Q30, d2 = its
+        | step a frame. A state whose flag (+20) is clear starts at this
+        | peak, unity gain. For each voice's slot (shp_run). Clobbers
+        | d1/d5/a1 and acc2.
+        .align  2
+shp_follow:
+        tst.l   20(%a3)
         bne.s   5f
         move.l  %d1,(%a3)                         | turned on: the followers at
         move.l  %d1,4(%a3)                        | this block's peak, unity gain
@@ -2559,7 +2741,7 @@ shp_run:
         bra.s   7f
 6:      move.l  %d0,%d2
         sub.l   %d1,%d2
-        move.l  #SHP_K_RF,%a1
+        move.l  (%a0),%a1                         | Ef's release
         mac.l   %d2,%a1,%acc2
         movclr.l %acc2,%d2
         sub.l   %d2,%d0
@@ -2569,9 +2751,9 @@ shp_run:
         move.l  %d1,%d2
         sub.l   %d0,%d2                           | peak - Es
         bmi.s   12f
-        move.l  #SHP_K_AS,%a1
+        move.l  4(%a0),%a1                        | Es's attack
         bra.s   13f
-12:     move.l  #SHP_K_RS,%a1
+12:     move.l  8(%a0),%a1                        | Es's release
 13:     mac.l   %d2,%a1,%acc2
         movclr.l %acc2,%d2
         add.l   %d2,%d0
@@ -2584,7 +2766,7 @@ shp_run:
         bra.s   15f
 14:     move.l  %d0,%d2
         sub.l   %d1,%d2
-        move.l  #SHP_K_RH,%a1
+        move.l  12(%a0),%a1                       | Eh's release
         mac.l   %d2,%a1,%acc2
         movclr.l %acc2,%d2
         sub.l   %d2,%d0
@@ -2646,23 +2828,6 @@ shp_run:
         sub.l   %d0,%d2
         asr.l   #5,%d2                            | a frame's step
         add.l   %d2,%d0
-        move.l  %a2,%a4
-26:     .irp    i,0,1,2,3,4,5,6,7
-        move.l  RXSTRIDE*\i(%a4),%d1
-        mac.l   %d1,%d0,%acc2
-        movclr.l %acc2,%d1
-        add.l   %d1,%d1
-        sats.l  %d1
-        move.l  %d1,RXSTRIDE*\i(%a4)
-        add.l   %d2,%d0
-        .endr
-        lea     8*RXSTRIDE(%a4),%a4
-        cmpa.l  %a5,%a4
-        bne.w   26b
-9:      addq.l  #1,%d7
-        moveq   #8,%d0
-        cmp.l   %d0,%d7
-        blt.w   1b
         rts
 
         | shp_log(d0 = x > 0): d0 = 20 log10(x) in 1/16 dB, less a constant;
@@ -2746,6 +2911,1309 @@ shp_gain:
         .long   1516700640, 1560989098, 1606570803, 1653483517, 1701766107, 1751458575
         .long   1802602089, 1855239020, 1909412977, 1965168843, 2022552809, 2081612417
         .long   2142396597
+
+        .text
+
+        | ------------------------------------------------------------------
+        | elemod 1.7: the SHAPER page, rytm-mods-src abc35f7's bus shaper (the
+        | FX track's page behind DISTORTION while DAC SUM is on), on core-ar2
+        | in place of rytm-mods' sites:
+        |   - the page is a core_pages entry (voice_dac_page_bus) on page id
+        |     14, the mod's own, listed behind DISTORTION by core_view_pages
+        |     (voice_dac_view_bus) with vd_shown, as DAC FILTER behind FILTER:
+        |     no page vector of its own, no page key hook (hpf_cycle);
+        |   - its eight knobs are knob ids of the mod's own, answered by
+        |     vd_param_get, _delta and _text (voice_dac_pbus), named by
+        |     core_lock_params (voice_dac_lock_b*) and drawn by
+        |     core_knob_looks (voice_dac_looks_bus*, bus_ui): PAN's steps on
+        |     each, SAMPLE FINE's dial (dotted at 0) on ATK, ATT, SUS and REL,
+        |     a plain dial on MIX, HPF, LPF and TRM, as rytm-mods set up the
+        |     records it renamed;
+        |   - the values are lockable kit fields of core's mod storage (vb_*,
+        |     the FX track's parameters, core-ar2 0.9), each holding its
+        |     dial: they go with the kit as stock's FX parameters do (SAVE
+        |     KIT, RELOAD, kit copy, SysEx), core's write-through keeps an
+        |     edit over a power cycle, and they take p-locks with an FX trig
+        |     held, scene and performance locks, and NRPNs and CCs on the FX
+        |     channel, where rytm-mods could lock none of them. The audio
+        |     interrupt reads the values core plays, two a block
+        |     (bus_pass, core_param_values on track 12, so each every 4
+        |     blocks), and the idle tick's bus_refresh builds the gains and
+        |     the filters from them (bus_play), so no divide or coefficient
+        |     runs in the interrupt.
+        |   bus_ours(d0 = id) -> Z set for ID_MIX..ID_REL. Clobbers d1.
+        |   bus_value(d0 = id) -> d0, the live kit's value: the dial less 64
+        |                         (ATK, ATT, SUS, REL -64..63; HPF and LPF
+        |                         stock's FRQ less 64; MIX less 64; TRM, its
+        |                         dial 40..64, its dB, -24..0). Clobbers
+        |                         d0/d1/a0/a1.
+        |   bus_play(d0 = id) -> d0, as bus_value's, the value core plays
+        |                         (p-locks, scenes, performances), as
+        |                         bus_pass last read it, else bus_value's.
+        |                         Clobbers d0/d1/a0/a1.
+        |   bus_pass(): the audio side, from vs_body: the next two values
+        |                         into bus_pv. Keeps every register.
+        |   bus_set(d0 = id, d1 = value, as bus_value's): into the live kit.
+        |                         Clobbers d0/d1/a0/a1.
+        |   shp_now, shp_put, bus_each: as rytm-mods', the SHAPER page told
+        |                         apart by its ids rather than the track.
+        |   bus_vtext(d0 = value, as bus_value's, d1 = id, a1 = buffer): the
+        |                         popup: MIX "OFF" or "1%".."100%", ATT and
+        |                         REL their times, the others "+12", "0",
+        |                         "-30". Clobbers d0/d1/a0/a1.
+        | ------------------------------------------------------------------
+        .align  2
+bus_ours:
+        move.l  %d0,%d1
+        sub.l   #ID_MIX,%d1
+        cmp.l   #BUS_NK-1,%d1
+        bhi.s   9f                                | Z clear
+        moveq   #0,%d1                            | Z set
+9:      rts
+
+        .align  2
+bus_value:
+        lea     -8(%sp),%sp
+        movem.l %d2-%d3,(%sp)
+        move.l  %d0,%d2                           | the id
+        sub.l   #ID_MIX,%d0
+        move.l  %d0,%d3                           | its index
+        jsr     core_current_kit_item
+        tst.l   %d0
+        bne.s   1f
+        lea     bus_inits,%a0                     | no kit: the default
+        mvz.b   (%a0,%d3.l),%d0
+        bra.s   2f
+1:      clr.l   -(%sp)                            | index, unused for a kit
+        move.l  %d0,-(%sp)                        | item: the live kit
+        lea     bus_fields,%a0
+        move.l  (%a0,%d3.l*4),-(%sp)              | the field
+        jsr     core_store_get
+        lea     12(%sp),%sp
+2:      moveq   #-64,%d1
+        add.l   %d1,%d0
+        movem.l (%sp),%d2-%d3
+        lea     8(%sp),%sp
+        rts
+
+        .align  2
+bus_set:
+        lea     -8(%sp),%sp
+        movem.l %d2-%d3,(%sp)
+        move.l  %d0,%d3                           | the id
+        moveq   #64,%d2
+        add.l   %d1,%d2                           | the dial
+        moveq   #127,%d1
+        cmp.l   #ID_OUT,%d3
+        bne.s   1f
+        moveq   #40,%d0                           | TRM: its dial, 40..64
+        cmp.l   %d0,%d2
+        bge.s   0f
+        move.l  %d0,%d2
+0:      moveq   #64,%d1
+1:      cmp.l   %d1,%d2
+        ble.s   2f
+        move.l  %d1,%d2
+2:      tst.l   %d2
+        bpl.s   3f
+        moveq   #0,%d2
+3:      jsr     core_current_kit_item
+        tst.l   %d0
+        beq.s   9f
+        move.l  %d2,-(%sp)                        | the value
+        clr.l   -(%sp)                            | index, unused for a kit
+        move.l  %d0,-(%sp)                        | item: the live kit
+        sub.l   #ID_MIX,%d3
+        lea     bus_fields,%a0
+        move.l  (%a0,%d3.l*4),-(%sp)              | the field
+        jsr     core_store_set
+        lea     16(%sp),%sp
+9:      movem.l (%sp),%d2-%d3
+        lea     8(%sp),%sp
+        rts
+
+        .align  2
+bus_play:
+        move.l  %d0,%d1
+        sub.l   #ID_MIX,%d1
+        lea     bus_pv,%a0
+        move.l  (%a0,%d1.l*4),%d1                 | 8.8, negative: none
+        bmi.w   bus_value
+        add.l   #0x80,%d1
+        asr.l   #8,%d1
+        moveq   #-64,%d0
+        add.l   %d1,%d0
+        rts
+
+        .align  2
+bus_pass:
+        lea     -20(%sp),%sp
+        movem.l %d0-%d2/%a0-%a1,(%sp)
+        tst.l   bus_hs_ok
+        bne.s   2f
+        moveq   #0,%d2                            | the first call: the handles
+1:      lea     bus_fields,%a0
+        move.l  (%a0,%d2.l*4),-(%sp)
+        jsr     core_param_handle
+        addq.l  #4,%sp
+        lea     bus_hs,%a0
+        move.l  %d0,(%a0,%d2.l*4)
+        addq.l  #1,%d2
+        moveq   #BUS_NK,%d0
+        cmp.l   %d0,%d2
+        blt.s   1b
+        moveq   #1,%d0
+        move.l  %d0,bus_hs_ok
+2:      move.l  bus_ph,%d2                        | the next pair, 0..3
+        addq.l  #1,%d2
+        moveq   #3,%d0
+        and.l   %d0,%d2
+        move.l  %d2,bus_ph
+        lsl.l   #3,%d2                            | two longs
+        lea     bus_pv,%a0
+        pea     (%a0,%d2.l)                       | out
+        clr.l   -(%sp)                            | flags
+        moveq   #2,%d0
+        move.l  %d0,-(%sp)                        | n
+        lea     bus_hs,%a0
+        pea     (%a0,%d2.l)                       | handles
+        moveq   #12,%d0
+        move.l  %d0,-(%sp)                        | track: FX
+        jsr     core_param_values
+        lea     20(%sp),%sp
+        movem.l (%sp),%d0-%d2/%a0-%a1
+        lea     20(%sp),%sp
+        rts
+
+        .align  2
+shp_now:
+        move.l  %d0,-(%sp)
+        bsr.w   bus_ours
+        beq.s   5f
+        jsr     ca_sound
+        beq.s   8f
+        move.l  (%sp)+,%d0
+        jmp     shp_value
+5:      move.l  (%sp)+,%d0
+        bra.w   bus_value
+8:      addq.l  #4,%sp
+        moveq   #0,%d0
+        rts
+
+        .align  2
+shp_put:
+        subq.l  #4,%sp
+        move.l  %d1,(%sp)
+        bsr.w   bus_ours
+        movem.l (%sp),%d1                         | movem keeps the flags
+        addq.l  #4,%sp
+        beq.w   bus_set
+        jmp     shp_set
+
+        .align  2
+bus_each:
+        subq.l  #4,%sp
+        move.l  %d1,(%sp)
+        bsr.w   bus_ours
+        movem.l (%sp),%d1
+        addq.l  #4,%sp
+        bne.s   1f
+        jmp     (%a1)                             | the SHAPER page: once
+1:      jmp     ca_each
+
+        .align  2
+bus_vtext:
+        cmp.l   #ID_ATT,%d1
+        beq.s   1f
+        cmp.l   #ID_REL,%d1
+        bne.s   2f
+1:      jmp     bus_ttext
+2:      cmp.l   #ID_MIX,%d1
+        bne.s   3f
+        jmp     bus_otext
+3:      jmp     shp_text_v
+
+        | ------------------------------------------------------------------
+        | The SHAPER page's knobs for core: their looks (core_knob_looks' ui,
+        | bus_ui); their names are core_lock_params', below.
+        |   bus_ui(id) -> a0 = d0 = the knob's UI record: on the first call
+        |                         (stock has built its records by any draw)
+        |                         bus_ui_plain from COMP MIX's (BUS_LOOK_PLAIN)
+        |                         and bus_ui_dial from SAMPLE FINE's, each
+        |                         with stock PAN's steps (+4, +8 and the
+        |                         acceleration, +0x10), as rytm-mods gave
+        |                         its renamed records; ATK, ATT, SUS and REL
+        |                         take bus_ui_dial. C's convention.
+        | ------------------------------------------------------------------
+        .align  2
+bus_ui:
+        tst.l   bus_ui_ok
+        bne.s   1f
+        move.l  #BUS_LOOK_PLAIN,-(%sp)
+        jsr     core_knob_stock_ui
+        addq.l  #4,%sp
+        lea     bus_ui_plain,%a1
+        bsr.s   8f
+        move.l  #ID_STOCK_FINE,-(%sp)
+        jsr     core_knob_stock_ui
+        addq.l  #4,%sp
+        lea     bus_ui_dial,%a1
+        bsr.s   8f
+        move.l  #ID_STOCK_PAN,-(%sp)
+        jsr     core_knob_stock_ui
+        addq.l  #4,%sp
+        move.l  %a0,%d0
+        lea     bus_ui_plain,%a1
+        bsr.s   7f
+        move.l  %d0,%a0
+        lea     bus_ui_dial,%a1
+        bsr.s   7f
+        moveq   #1,%d0
+        move.l  %d0,bus_ui_ok
+1:      move.l  4(%sp),%d0
+        lea     bus_ui_plain,%a0
+        cmp.l   #ID_BATK,%d0
+        blt.s   2f
+        lea     bus_ui_dial,%a0
+2:      move.l  %a0,%d0
+        rts
+7:      move.l  4(%a0),4(%a1)                     | PAN's steps and acceleration
+        move.l  8(%a0),8(%a1)
+        move.l  16(%a0),16(%a1)
+        rts
+8:      moveq   #20,%d1                           | 84 bytes, 21 longs
+9:      move.l  (%a0)+,(%a1)+
+        subq.l  #1,%d1
+        bpl.s   9b
+        rts
+
+        | The tables, in knob order: MIX, HPF, LPF, TRM, ATK, ATT, SUS, REL.
+        .align  2
+bus_fields:
+        .long   vb_mix, vb_hpf, vb_lpf, vb_trm, vb_atk, vb_att, vb_sus, vb_rel
+bus_inits:                                        | each field's init
+        .byte   0, 0, 127, 64, 64, 64, 64, 64
+        .align  2
+bus_pv:                                           | bus_pass's values, 8.8; -1 none yet
+        .long   -1, -1, -1, -1, -1, -1, -1, -1
+bus_hs:
+        .space  4 * BUS_NK
+bus_hs_ok:
+        .long   0
+bus_ph:
+        .long   0
+bus_ui_ok:
+        .long   0
+bus_ui_plain:
+        .space  84
+bus_ui_dial:
+        .space  84
+
+        | core_pages: the SHAPER page. MIX first, the detector's HPF and LPF,
+        | and TRM; below, each amount beside its time, ATK and ATT, SUS and
+        | REL.
+        .globl  voice_dac_page_bus
+        .align  2
+voice_dac_page_bus:
+        .long   PAGE_BUS, txt_bus_page
+        .long   ID_MIX, ID_HPF, ID_LPF, ID_OUT, ID_BATK, ID_ATT, ID_BSUS, ID_REL
+        | core_view_pages: SHAPER behind DISTORTION, which the FLTR key
+        | steps to only while DAC SUM is on, as DAC FILTER behind FILTER.
+        .globl  voice_dac_view_bus
+voice_dac_view_bus:
+        .long   7, PAGE_BUS, vd_shown             | CORE_VIEW_DIST
+        | core_params: the SHAPER page's ids
+        .globl  voice_dac_pbus
+voice_dac_pbus:
+        .long   ID_MIX, ID_REL, vd_param_get, vd_param_delta, vd_param_text
+        | core_lock_params: {field, knob id, min, max, short name, name,
+        | category}, each field its dial
+        .globl  voice_dac_lock_bmix, voice_dac_lock_bhpf, voice_dac_lock_blpf
+        .globl  voice_dac_lock_btrm, voice_dac_lock_batk, voice_dac_lock_batt
+        .globl  voice_dac_lock_bsus, voice_dac_lock_brel
+voice_dac_lock_bmix:
+        .long   vb_mix, ID_MIX
+        .word   0, 127
+        .long   txt_mix_short, txt_mix_long, txt_cat
+voice_dac_lock_bhpf:
+        .long   vb_hpf, ID_HPF
+        .word   0, 127
+        .long   txt_hpf_short, txt_hpf_long, txt_cat
+voice_dac_lock_blpf:
+        .long   vb_lpf, ID_LPF
+        .word   0, 127
+        .long   txt_lpf_short, txt_lpf_long, txt_cat
+voice_dac_lock_btrm:
+        .long   vb_trm, ID_OUT
+        .word   40, 64
+        .long   txt_trm_short, txt_trm_long, txt_cat
+voice_dac_lock_batk:
+        .long   vb_atk, ID_BATK
+        .word   0, 127
+        .long   txt_atk_short, txt_bsatk_long, txt_cat
+voice_dac_lock_batt:
+        .long   vb_att, ID_ATT
+        .word   0, 127
+        .long   txt_att_short, txt_att_long, txt_cat
+voice_dac_lock_bsus:
+        .long   vb_sus, ID_BSUS
+        .word   0, 127
+        .long   txt_sus_short, txt_bsus_long, txt_cat
+voice_dac_lock_brel:
+        .long   vb_rel, ID_REL
+        .word   0, 127
+        .long   txt_rel_short, txt_rel_long, txt_cat
+        | core_knob_looks: {first, last, look, ui, min, max}; TRM's dial
+        | spans 40..64, -24..0 dB
+        .globl  voice_dac_looks_bus, voice_dac_looks_bus_trm, voice_dac_looks_bus_dial
+voice_dac_looks_bus:
+        .long   ID_MIX, ID_LPF, BUS_LOOK_PLAIN, bus_ui, 0, 127 << 8
+voice_dac_looks_bus_trm:
+        .long   ID_OUT, ID_OUT, BUS_LOOK_PLAIN, bus_ui, 40 << 8, 64 << 8
+voice_dac_looks_bus_dial:
+        .long   ID_BATK, ID_REL, ID_STOCK_FINE, bus_ui, 0, 127 << 8
+
+
+        | ------------------------------------------------------------------
+        | cave31: bus_clip(d1 = a sample 1/128 down, past the knee),
+        | from bus_sum's output pass: TransientDSP's Clip, knee + room
+        | tanh((|x| - knee) / room), knee and room 0.5 (-6 dBFS), its sign
+        | kept: bus_ctab's tanh in eighths of the room to 4 (Q15),
+        | between entries linear; past 4 rooms over, just under full scale.
+        | Keeps all but d1, a0 and a6.
+        | ------------------------------------------------------------------
+        .text                     | elemod: was .section .bclip,"ax"
+        .align  2
+bus_clip:
+        lea     -8(%sp),%sp
+        movem.l %d2-%d3,(%sp)
+        move.l  %d1,%a0                           | its sign
+        tst.l   %d1
+        bpl.s   1f
+        neg.l   %d1
+1:      sub.l   #BUS_KNEE,%d1                     | past the knee, Q23 rooms
+        move.l  %d1,%d2
+        swap    %d2
+        and.l   #0xffff,%d2
+        lsr.l   #4,%d2                            | eighths of the room
+        moveq   #32,%d3
+        cmp.l   %d3,%d2
+        bcs.s   2f
+        move.l  #16771590,%d1                        | 4 rooms over and more
+        bra.s   3f
+2:      lea     bus_ctab,%a6
+        lea     0(%a6,%d2.l*2),%a6
+        lsr.l   #8,%d1
+        and.l   #0xfff,%d1                        | the rest, 12 bits
+        mvz.w   2(%a6),%d3
+        mvz.w   (%a6),%d2
+        sub.l   %d2,%d3
+        mulu.w  %d3,%d1
+        lsr.l   #4,%d1                            | the step's share, Q23
+        lsl.l   #8,%d2
+        add.l   %d2,%d1                           | room tanh
+        add.l   #BUS_KNEE,%d1
+3:      move.l  %a0,%d2
+        tst.l   %d2
+        bpl.s   4f
+        neg.l   %d1
+4:      movem.l (%sp),%d2-%d3
+        addq.l  #8,%sp
+        rts
+        | tanh(i / 8), i 0..32, Q15.
+bus_ctab:
+        .word   0, 4075, 8025, 11742, 15142, 18173, 20812, 23065, 24955, 26518, 27796
+        .word   28829, 29659, 30321, 30846, 31261, 31588, 31845, 32047, 32205, 32328, 32425
+        .word   32500, 32559, 32605, 32641, 32669, 32690, 32707, 32720, 32731, 32739, 32745
+        .text
+
+        | ------------------------------------------------------------------
+        | cave21 and cave22: the bus shaper, on MAIN's sum, from vs_body in
+        | place of its sum while the current kit's MIX is above 0, its gain
+        | applied to both sides, so the stereo image holds. The voices are
+        | summed per side into bus_buf as vs_body sums them, onto the delay
+        | and reverb returns already in the PRE pair, saturating at full
+        | scale as vs_body's sum does: the shaper hears and shapes the
+        | effects too, as if after them. With HPF or LPF the detector's
+        | band (bus_band); the level (bus_det) and the gain (bus_gains) a
+        | sub-block of 8 frames; then each frame MIX's blend of the sum and
+        | the sum shaped and trimmed by OUT, worked 1/128 down for the Q24
+        | gain, the gain ramped across each sub-block, and soft-clipped
+        | past -6 dBFS (bus_clip) as TransientDSP's Clip, never full scale. a4 = vs_body's (cL, cR) table; MACSR as vs_body sets
+        | it. Clobbers all but sp.
+        | ------------------------------------------------------------------
+        .text                     | elemod: was .section .bsum,"ax"
+        .align  2
+bus_sum:
+        move.l  OUT_IDX,%d1
+        moveq   #11,%d0
+        lsl.l   %d0,%d1
+        add.l   #OUT_RING+OUT_PRE,%d1
+        move.l  %d1,%a1                           | the PRE pair
+        lea     RXBUF+8,%a3
+        lea     bus_buf,%a5
+        moveq   #FRAMES-1,%d5
+1:      move.l  (%a1),%d2
+        lsl.l   #8,%d2
+        move.l  %d2,%acc0                         | each side from its PRE word,
+        move.l  4(%a1),%d3                        | the delay and reverb returns
+        lsl.l   #8,%d3
+        move.l  %d3,%acc1
+        lea     OUT_STRIDE(%a1),%a1
+        move.l  %a4,%a2
+        move.l  (%a2)+,%d1                        | cL, slot 0
+        .irp    i,0,1,2,3,4,5,6,7
+        move.l  4*\i(%a3),%d0                     | y
+        msac.l  %d0,%d1,(%a2)+,%d1,%acc0          | L; d1 = cR
+        msac.l  %d0,%d1,(%a2)+,%d1,%acc1          | R; d1 = the next cL
+        .endr
+        movclr.l %acc0,%d2
+        movclr.l %acc1,%d3
+        move.l  %d2,(%a5)+
+        move.l  %d3,(%a5)+
+        lea     RXSTRIDE(%a3),%a3
+        subq.l  #1,%d5
+        bpl.w   1b
+        lea     bus_buf,%a6
+        .if     P_TIMING
+        jsr     t_bp                              | each marked (cave31)
+        jsr     t_dt
+        jsr     t_gn
+        .else
+        tst.l   bus_flt
+        beq.s   1f
+        jsr     bus_band                          | with HPF or LPF, bus_mb
+1:      jsr     bus_det                           | bus_lv, its level
+        jsr     bus_gains                         | bus_gt, the gains
+        .endif
+        move.l  OUT_IDX,%d1
+        moveq   #11,%d5
+        lsl.l   %d5,%d1
+        add.l   #OUT_RING+OUT_PRE,%d1
+        move.l  %d1,%a1
+        lea     bus_buf,%a5
+        lea     bus_gt,%a4
+        move.l  bus_out8,%d6                      | (1 - MIX + MIX OUT) / 128
+        move.l  #BUS_KNEE,%a2                     | the soft clip's knee, -6 dBFS,
+        move.l  #-BUS_KNEE,%a3                    | 1/128 down
+        moveq   #FRAMES/8-1,%d7
+        | A frame: (1 - MIX) S + MIX OUT gain S, S the voices and returns,
+        | the dry sum and the shaped one blended, worked as (1 - MIX + MIX
+        | OUT + MIX OUT (gain - 1)) S / 128, the gain Q24, so one multiply a
+        | side; past -6 dBFS soft-clipped (bus_clip), and scaled back by 128. OUT is taken into each
+        | sub-block's gain and step; acc2 is clear from bus_gains, acc0 and
+        | acc1 from the sum.
+5:      move.l  (%a4)+,%d0                        | a sub-block's first gain - 1
+        move.l  (%a4)+,%d2                        | and its step
+        move.l  bus_outm,%d1
+        mac.l   %d0,%d1,%acc2
+        movclr.l %acc2,%d0                        | times MIX OUT
+        mac.l   %d2,%d1,%acc2
+        movclr.l %acc2,%d2
+        add.l   %d6,%d0                           | + 1 - MIX + MIX OUT, Q24
+        moveq   #7,%d5
+8:      move.l  (%a5)+,%d1
+        mac.l   %d1,%d0,%acc0                     | the blended gain S / 8
+        move.l  (%a5)+,%d1
+        mac.l   %d1,%d0,%acc1
+        movclr.l %acc0,%d3
+        movclr.l %acc1,%d4
+        .irp    side,%d3,%d4
+        cmp.l   %a2,\side
+        bgt.s   6f
+        cmp.l   %a3,\side
+        bge.s   7f
+6:      move.l  \side,%d1                         | past the knee
+        jsr     bus_clip
+        move.l  %d1,\side
+7:      lsl.l   #7,\side
+        lsr.l   #8,\side
+        move.l  \side,(%a1)+
+        .endr
+        lea     OUT_STRIDE-8(%a1),%a1
+        add.l   %d2,%d0
+        subq.l  #1,%d5
+        bpl.w   8b
+        subq.l  #1,%d7
+        bpl.w   5b
+        rts
+
+
+
+        | ------------------------------------------------------------------
+        | cave14: the bus shaper's detector, as TransientDSP's Rectified Mid
+        | with its High/Low-pass filter, from bus_sum, a6 = bus_buf.
+        |   bus_band(): called with HPF or LPF on (bus_flt): the mono sum at
+        |       half rate into bus_mb, each pair of frames' four words / 32 (the
+        |       mid an eighth down, the followers' scale), 16 samples at
+        |       24 kHz; then HPF's two stages and LPF's two, each 12 dB an
+        |       octave (bus_svf). Clobbers all but sp and a6.
+        |   bus_det(): the level of each sub-block of 8 frames into bus_lv:
+        |       unfiltered, the largest |L + R| / 16 of its frames; filtered,
+        |       the largest |bus_mb| of its 4 samples. Keeps a6; clobbers
+        |       d0/d1/d5..d7/a0/a2.
+        |   bus_svf(a1 = a1, a2, a3, a2 = its ic1, ic2, d7 = 0 low-pass, or
+        |       high-pass): a two-pole state-variable filter (trapezoidal, Q
+        |       0.707), TransientDSP's StateVariableFilter, over bus_mb in
+        |       place: v3 = x - ic2, v1 = a1 ic1 + a2 v3, v2 = ic2 + a2 ic1 +
+        |       a3 v3, lp = v2, hp = x - sqrt(2) v1 - v2. a2 left past its
+        |       state. Clobbers d0..d6, a0, a3..a5 and acc0..acc2.
+        | ------------------------------------------------------------------
+        .text                     | elemod: was .section .bdet,"ax"
+        .align  2
+bus_band:
+        move.l  %a6,%a0
+        lea     bus_mb,%a1
+        moveq   #FRAMES/2-1,%d7
+1:      move.l  (%a0)+,%d0
+        asr.l   #5,%d0
+        .rept   3
+        move.l  (%a0)+,%d1
+        asr.l   #5,%d1
+        add.l   %d1,%d0
+        .endr
+        move.l  %d0,(%a1)+                        | (L0 + R0 + L1 + R1) / 32
+        subq.l  #1,%d7
+        bpl.s   1b
+        move.l  %a6,-(%sp)
+        move.l  bus_flt,%d0
+        btst    #0,%d0
+        beq.s   2f
+        lea     bus_chp+4,%a1
+        lea     bus_shs,%a2
+        moveq   #1,%d7
+        bsr.s   bus_svf                           | HPF
+        bsr.s   bus_svf
+2:      move.l  bus_flt,%d0
+        btst    #1,%d0
+        beq.s   3f
+        lea     bus_clp+4,%a1
+        lea     bus_sls,%a2
+        moveq   #0,%d7
+        bsr.s   bus_svf                           | LPF
+        bsr.s   bus_svf
+3:      move.l  (%sp)+,%a6
+        rts
+
+        .align  2
+bus_svf:
+        movem.l (%a2),%d4-%d5                     | ic1, ic2
+        move.l  (%a1),%a3                         | a1
+        move.l  4(%a1),%a4                        | a2
+        move.l  8(%a1),%a5                        | a3
+        move.l  #SQRT2_1,%a6
+        lea     bus_mb,%a0
+        moveq   #FRAMES/2-1,%d6
+1:      move.l  (%a0),%d0                         | x
+        move.l  %d0,%d1
+        sub.l   %d5,%d1                           | v3
+        mac.l   %d4,%a3,%acc0
+        mac.l   %d4,%a4,%acc1
+        mac.l   %d1,%a4,%acc0
+        mac.l   %d1,%a5,%acc1
+        neg.l   %d4
+        movclr.l %acc0,%d2                        | v1
+        movclr.l %acc1,%d3
+        add.l   %d5,%d3                           | v2, lp
+        add.l   %d2,%d4
+        add.l   %d2,%d4                           | ic1 = 2 v1 - ic1
+        neg.l   %d5
+        add.l   %d3,%d5
+        add.l   %d3,%d5                           | ic2 = 2 v2 - ic2
+        tst.l   %d7
+        beq.s   2f
+        mac.l   %d2,%a6,%acc2
+        sub.l   %d3,%d0
+        sub.l   %d2,%d0
+        movclr.l %acc2,%d3
+        sub.l   %d3,%d0
+        move.l  %d0,%d3                           | hp
+2:      move.l  %d3,(%a0)+
+        subq.l  #1,%d6
+        bpl.s   1b
+        movem.l %d4-%d5,(%a2)
+        addq.l  #8,%a2
+        rts
+
+        .align  2
+bus_det:
+        lea     bus_lv,%a2
+        moveq   #3,%d7
+        tst.l   bus_flt
+        bne.s   5f
+        move.l  %a6,%a0
+1:      moveq   #0,%d6
+        moveq   #7,%d5
+2:      move.l  (%a0)+,%d0
+        asr.l   #4,%d0
+        move.l  (%a0)+,%d1
+        asr.l   #4,%d1
+        add.l   %d1,%d0                           | (L + R) / 16
+        bpl.s   3f
+        neg.l   %d0
+3:      cmp.l   %d0,%d6
+        bcc.s   4f
+        move.l  %d0,%d6
+4:      subq.l  #1,%d5
+        bpl.s   2b
+        move.l  %d6,(%a2)+
+        subq.l  #1,%d7
+        bpl.s   1b
+        rts
+5:      lea     bus_mb,%a0
+6:      moveq   #0,%d6
+        moveq   #3,%d5
+7:      move.l  (%a0)+,%d0
+        bpl.s   8f
+        neg.l   %d0
+8:      cmp.l   %d0,%d6
+        bcc.s   10f
+        move.l  %d0,%d6
+10:     subq.l  #1,%d5
+        bpl.s   7b
+        move.l  %d6,(%a2)+
+        subq.l  #1,%d7
+        bpl.s   6b
+        rts
+
+        | ------------------------------------------------------------------
+        | cave15: bus_gains(), from bus_sum: for each sub-block, bus_lv's level moves
+        | bus_state's followers, each e += (level - e) k, k the attack's above
+        | e and the release's below: Ef 0.2 ms (BUS_KA) and bus_kr's first,
+        | Es bus_kr's second and third, Eh 0.2 ms and bus_kr's fourth. Then
+        | t = dB(Ef / Es) and s = dB(Eh / Ef), each 0 at least, gain = ATK /
+        | 64 * t + SUS / 64 * s, held to +42 dB and -18 dB, a follower at 0
+        | read by shp_log as far below any level (TransientDSP's kFloor);
+        | Q24 (to 128), shp_gain's Q30 entry over 64 up to +6 dB, and above
+        | it the entry 6 dB lower a doubling at a time (24 quarter-dB steps,
+        | 0.02 dB under a doubling each, 0.1 dB at +42); ramped from the last
+        | sub-block's across 8 frames, or a step past 3 dB: into bus_gt, the
+        | first frame's gain less 1.0 and the step. A state turned on starts at the
+        | first level, unity gain. Keeps a6; clobbers the rest but sp, and
+        | acc2.
+        |   bus_fol(a1 = a follower, d1 = the level, d5 = the attack's k,
+        |       d6 = the release's) -> d0 = the follower moved, a1 past it.
+        |       Clobbers d2.
+        |
+        | bus_gt, written at run time, bus_gains's four (gain - 1, step).
+        |
+        | shp_k_voice: the voices' shaper's follower times, the one-pole
+        | coefficient a block of 32 frames, (1 - exp(-(32 / 48000) / t)) *
+        | 2^31: Ef's release 40 ms, Es's attack 15 ms and release 150 ms,
+        | Eh's release 300 ms.
+        | ------------------------------------------------------------------
+        .text                     | elemod: was .section .bgn,"ax"
+        .align  2
+        .align  2
+bus_gains:
+        move.l  bus_shp,%d4
+        move.l  %d4,%d3
+        moveq   #24,%d0
+        asr.l   %d0,%d3                           | ATK
+        lsl.l   #8,%d4
+        asr.l   %d0,%d4                           | SUS
+        lea     bus_state,%a3
+        lea     bus_lv,%a4
+        lea     bus_gt,%a5
+        lea     bus_kr,%a0
+        tst.l   20(%a3)
+        bne.s   1f
+        move.l  (%a4),%d1                         | turned on: the followers at
+        move.l  %d1,(%a3)                         | the first level, unity gain
+        move.l  %d1,4(%a3)
+        move.l  %d1,8(%a3)
+        move.l  #BUS_ONE,%d0                      | 1.0, Q24
+        move.l  %d0,12(%a3)
+        move.l  %d0,20(%a3)                       | the flag, non-zero
+        moveq   #96,%d0
+        move.l  %d0,16(%a3)
+1:      moveq   #3,%d7
+2:      move.l  (%a4)+,%d1                        | the sub-block's level
+        move.l  %a3,%a1
+        move.l  #BUS_KA,%d5
+        move.l  (%a0),%d6
+        bsr.w   bus_fol                           | Ef
+        move.l  4(%a0),%d5
+        move.l  8(%a0),%d6
+        bsr.w   bus_fol                           | Es
+        move.l  #BUS_KA,%d5
+        move.l  12(%a0),%d6
+        bsr.w   bus_fol                           | Eh
+        move.l  (%a3),%d0
+        jsr     shp_log
+        move.l  %d0,%d5                           | dB(Ef)
+        move.l  4(%a3),%d0
+        jsr     shp_log
+        move.l  %d5,%d2
+        sub.l   %d0,%d2                           | t
+        bpl.s   3f
+        moveq   #0,%d2
+3:      move.l  8(%a3),%d0
+        jsr     shp_log
+        sub.l   %d5,%d0                           | s
+        bpl.s   4f
+        moveq   #0,%d0
+4:      muls.w  %d3,%d2                           | ATK t
+        muls.w  %d4,%d0                           | SUS s
+        add.l   %d0,%d2
+        asr.l   #6,%d2                            | the gain, 1/16 dB
+        move.l  #672,%d0
+        cmp.l   %d0,%d2
+        ble.s   6f
+        move.l  %d0,%d2                           | +42 dB at most
+6:      move.l  #-288,%d0
+        cmp.l   %d0,%d2
+        bge.s   7f
+        move.l  %d0,%d2                           | -18 dB at least
+7:      asr.l   #2,%d2
+        add.l   #96,%d2                           | 0.25 dB steps, 96 for 0 dB
+        lea     shp_gain,%a1
+        moveq   #6,%d5                            | Q30 to Q24
+        move.l  %d2,%d0
+13:     moveq   #120,%d1
+        cmp.l   %d1,%d0
+        ble.s   14f
+        moveq   #24,%d1                           | past +6 dB: 6 dB lower,
+        sub.l   %d1,%d0
+        subq.l  #1,%d5                            | shifted one less
+        bra.s   13b
+14:     move.l  (%a1,%d0.l*4),%d1
+        asr.l   %d5,%d1                           | the sub-block's gain, Q24
+        move.l  16(%a3),%d0
+        sub.l   %d2,%d0
+        bpl.s   10f
+        neg.l   %d0
+10:     moveq   #12,%d5
+        cmp.l   %d5,%d0
+        ble.s   11f
+        move.l  %d1,%d0                           | over 3 dB: step
+        bra.s   12f
+11:     move.l  12(%a3),%d0                       | else from the last one's
+12:     move.l  %d2,16(%a3)
+        move.l  %d1,12(%a3)
+        move.l  %d1,%d2
+        sub.l   %d0,%d2
+        asr.l   #3,%d2                            | a frame's step
+        add.l   %d2,%d0
+        sub.l   #BUS_ONE,%d0                      | less 1.0
+        move.l  %d0,(%a5)+
+        move.l  %d2,(%a5)+
+        subq.l  #1,%d7
+        bpl.w   2b
+        rts
+
+        .align  2
+bus_fol:
+        move.l  (%a1),%d0
+        move.l  %d1,%d2
+        sub.l   %d0,%d2                           | level - e
+        bmi.s   1f
+        mac.l   %d2,%d5,%acc2
+        bra.s   2f
+1:      mac.l   %d2,%d6,%acc2
+2:      movclr.l %acc2,%d2
+        add.l   %d2,%d0
+        move.l  %d0,(%a1)+
+        rts
+
+        .align  2
+shp_k_voice:
+        .long   35494783, 93353822, 9523193, 4766887
+bus_gt:
+        .space  4 * 8
+
+        | ------------------------------------------------------------------
+        | cave's gap below 0006's .aux: bus_fcoef's divide and multiply.
+        | ------------------------------------------------------------------
+        .text                     | elemod: was .section .bkrow,"ax"
+        .align  2
+        | bdiv(d0 = n, d1 = d, n < d < 2^31) -> d0 = n * 2^31 / d, bit by
+        | bit. bmulh(d0, d1, each 0..2^31) -> d0 = d0 * d1 / 2^31, from
+        | 16-bit pieces, the low pieces' product dropped. For bus_fcoef, out
+        | of the interrupt. Clobber d1..d3.
+        .align  2
+bdiv:
+        moveq   #0,%d2
+        moveq   #30,%d3
+1:      add.l   %d0,%d0
+        add.l   %d2,%d2
+        cmp.l   %d1,%d0
+        bcs.s   2f
+        sub.l   %d1,%d0
+        addq.l  #1,%d2
+2:      subq.l  #1,%d3
+        bpl.s   1b
+        move.l  %d2,%d0
+        rts
+bmulh:
+        move.l  %d0,%d2
+        swap    %d2                               | ah
+        move.l  %d1,%d3
+        swap    %d3                               | bh
+        mulu.w  %d2,%d1                           | ah bl
+        mulu.w  %d3,%d0                           | al bh
+        mulu.w  %d3,%d2                           | ah bh
+        lsr.l   #8,%d1
+        lsr.l   #7,%d1
+        lsr.l   #8,%d0
+        lsr.l   #7,%d0
+        add.l   %d2,%d2
+        add.l   %d1,%d0
+        add.l   %d2,%d0
+        rts
+
+
+        | ------------------------------------------------------------------
+        | cave25: bus_refresh (elemod 1.7: the values core plays, bus_play), and
+        | bus_outw(d0 = OUT, dB), from it: bus_out, OUT's gain, Q31, 0 dB just
+        | under 1.0. A value past -24..0 reads 0 dB. Clobbers d0/d1/a0.
+        | ------------------------------------------------------------------
+        .text                     | elemod: was .section .bout,"ax"
+        .align  2
+bus_outw:
+        moveq   #24,%d1
+        add.l   %d1,%d0
+        cmp.l   %d1,%d0
+        bls.s   1f
+        move.l  %d1,%d0
+1:      move.l  %d0,%d1                           | OUT + 24, 0..24
+        lsl.l   #4,%d0                            | shp_gain's quarter dB
+        lea     shp_gain,%a0
+        move.l  (%a0,%d0.l),%d0
+        add.l   %d0,%d0                           | Q31
+        bpl.s   2f
+        subq.l  #1,%d0                            | 0 dB
+2:      move.l  %d0,bus_outg                      | elemod 1.7: not bus_out
+        rts
+
+        .align  2
+bus_refresh:
+        move.l  #ID_BSUS,%d0
+        jsr     bus_play
+        and.l   #0xff,%d0
+        move.l  %d0,-(%sp)
+        move.l  #ID_BATK,%d0
+        jsr     bus_play
+        and.l   #0xff,%d0
+        lsl.l   #8,%d0
+        or.l    (%sp)+,%d0
+        swap    %d0
+        move.l  %d0,-(%sp)
+        move.l  #ID_MIX,%d0
+        jsr     bus_play
+        moveq   #-64,%d1
+        cmp.l   %d1,%d0
+        beq.s   1f
+        move.l  (%sp)+,%d0
+        addq.l  #1,%d0                            | MIX: set even at ATK and SUS 0
+        bra.s   2f
+1:      addq.l  #4,%sp
+        moveq   #0,%d0                            | MIX 0: 0, the plain sum
+2:      move.l  %d0,-(%sp)                        | ATK << 24 | SUS << 16 | 1
+        jsr     bus_krow                          | ATT's and REL's times
+        move.l  #ID_OUT,%d0
+        jsr     bus_play
+        jsr     bus_outw                          | OUT's gain
+        jsr     bus_mixw                          | OUT x MIX, and the filters
+        move.l  (%sp)+,%d0                        | elemod 1.7: then the gate, so
+        move.l  %d0,bus_shp                       | bus_sum never starts on stale words
+        rts
+
+        | bus_otext(d0 = MIX less 64, a1 = buffer): "OFF" or "1%".."100%".
+        .align  2
+bus_otext:
+        moveq   #64,%d1
+        add.l   %d1,%d0
+        bne.s   1f
+        lea     txt_off,%a0
+2:      move.b  (%a0)+,(%a1)+
+        bne.s   2b
+        rts
+1:      mulu.w  #100,%d0
+        add.l   #63,%d0
+        divu.w  #127,%d0
+        and.l   #0xffff,%d0                       | 1..100
+        divu.w  #10,%d0
+        move.l  %d0,%d1
+        and.l   #0xffff,%d1                       | tens, 0..10
+        beq.s   5f
+        cmp.l   #10,%d1
+        bne.s   4f
+        move.b  #'1',(%a1)+
+        moveq   #0,%d1
+4:      add.l   #'0',%d1
+        move.b  %d1,(%a1)+
+5:      swap    %d0
+        add.l   #'0',%d0
+        move.b  %d0,(%a1)+
+        move.b  #'%',(%a1)+
+        clr.b   (%a1)
+        rts
+
+        .align  2
+txt_mix_long:
+        .asciz  "Shaper Mix"
+txt_mix_short:
+        .asciz  "MIX"
+
+
+        .align  2
+bus_out8:
+        .long   0x10000000
+
+
+        | ------------------------------------------------------------------
+        | cave26: MIX, on the SHAPER page's first knob (ID_MIX), 0..127 for
+        | 0..100%, 0 the shaper off.
+        |   bus_mixw(), from bus_refresh after bus_outw: MIX / 127 the share
+        |       of the shaped sum, OUT applied to it alone: bus_outm, MIX OUT,
+        |       and bus_out8, (1 - MIX + MIX OUT), Q24, by bmulh, out of
+        |       the audio interrupt; at MIX 0 bus_out 0 dB, so the plain sum
+        |       runs untrimmed. Then on to bus_fltw. Clobbers d0/d1/a0/a1.
+        | ------------------------------------------------------------------
+        .text                     | elemod: was .section .bmix,"ax"
+        .align  2
+bus_mixw:
+        lea     -8(%sp),%sp
+        movem.l %d2-%d3,(%sp)
+        move.l  #ID_MIX,%d0
+        jsr     bus_play
+        moveq   #64,%d1
+        add.l   %d1,%d0                           | MIX, 0..127
+1:      move.l  #16909320,%d1                     | 2^31 / 127
+        mulu.l  %d1,%d0                           | MIX, Q31
+        move.l  %d0,-(%sp)
+        move.l  bus_outg,%d1                      | elemod 1.7: TRM's gain
+        jsr     bmulh
+        move.l  %d0,bus_outm                      | MIX OUT
+        move.l  (%sp)+,%d1
+        sub.l   %d1,%d0
+        add.l   #0x80000000,%d0                   | 1 - MIX + MIX OUT
+        lsr.l   #7,%d0                            | Q24
+        move.l  %d0,bus_out8
+        movem.l (%sp),%d2-%d3
+        addq.l  #8,%sp
+        jmp     bus_fltw
+
+        .align  2
+bus_outm:                                         | OUT x MIX, Q31
+        .long   0
+
+
+        | ------------------------------------------------------------------
+        | cave30: bus_krow(), from bus_refresh: the bus's follower times
+        | from the current kit's ATT and REL into bus_kr, each k = x - x^2 /
+        | 2 (1 - exp(-x) to 0.1%), x = 8 frames / t: Es's attack 20 ms
+        | times 2^(ATT / 16), 1.25 ms..307 ms, and Eh's release 300 ms times
+        | 2^(REL / 16), 19 ms..4.6 s; Ef's and Es's release stay 40 ms. x at
+        | ATT and REL 0 is the base's x / 4, Q23, times 2^(-v / 16): the
+        | sixteenths from bus_kf (2^(j / 16) / 2, Q15), the octaves a shift.
+        | Integer multiplies only, out of the audio interrupt, whose EMAC
+        | this does not touch. Clobbers d0/d1/a0/a1.
+        |   bus_ttext(d0 = ATT or REL, d1 = its id, a1 = buffer): its time,
+        |       "1.2ms" under 10 ms, "20ms", "1.20s" from 1 s. Clobbers
+        |       d0/d1/a0/a1.
+        | ------------------------------------------------------------------
+        .text                     | elemod: was .section .btim,"ax"
+        .align  2
+bus_krow:
+        lea     -12(%sp),%sp
+        movem.l %d2-%d4,(%sp)
+        move.l  #ID_ATT,%d0
+        jsr     bus_play
+        move.l  #17476,%d2                        | 20 ms
+        bsr.s   1f
+        move.l  %d3,bus_kr+4                      | Es's attack
+        move.l  #ID_REL,%d0
+        jsr     bus_play
+        move.l  #1165,%d2                         | 300 ms
+        bsr.s   1f
+        move.l  %d3,bus_kr+12                     | Eh's release
+        movem.l (%sp),%d2-%d4
+        lea     12(%sp),%sp
+        rts
+1:      neg.l   %d0
+        moveq   #15,%d1
+        and.l   %d0,%d1                           | sixteenths
+        asr.l   #4,%d0
+        neg.l   %d0
+        addq.l  #4,%d0                            | 4 - octaves, 0..8
+        lea     bus_kf,%a0
+        move.l  (%a0,%d1.l*4),%d1
+        mulu.l  %d1,%d2
+        lsr.l   %d0,%d2                           | x, Q31
+        move.l  %d2,%d3
+        move.l  %d2,%d4
+        clr.w   %d4
+        swap    %d4
+        mulu.w  %d4,%d4                           | x^2 / 2
+        sub.l   %d4,%d3
+        rts
+
+        .align  2
+bus_ttext:
+        lea     -8(%sp),%sp
+        movem.l %d2-%d3,(%sp)
+        move.l  #200,%d2                          | ATT 0: 20 ms, in tenths
+        cmp.l   #ID_ATT,%d1
+        beq.s   1f
+        move.l  #3000,%d2                         | REL 0: 300 ms
+1:      moveq   #15,%d1
+        and.l   %d0,%d1
+        asr.l   #4,%d0                            | octaves, -4..3
+        lea     bus_kf,%a0
+        move.l  (%a0,%d1.l*4),%d1
+        mulu.l  %d1,%d2
+        moveq   #14,%d1
+        sub.l   %d0,%d1
+        lsr.l   %d1,%d2                           | tenths of a ms
+        cmp.l   #100,%d2
+        bcc.s   2f
+        divu.w  #10,%d2                           | under 10 ms: "1.2ms"
+        move.l  %d2,%d0
+        bsr.s   8f
+        move.b  #'.',(%a1)+
+        swap    %d2
+        move.l  %d2,%d0
+        bsr.s   8f
+        bra.s   4f
+2:      cmp.l   #9995,%d2
+        bcc.s   3f
+        addq.l  #5,%d2                            | "20ms"
+        divu.w  #10,%d2
+        move.l  %d2,%d0
+        bsr.s   7f
+4:      move.b  #'m',(%a1)+
+        bra.s   5f
+3:      add.l   #50,%d2                           | "1.20s"
+        divu.w  #100,%d2
+        and.l   #0xffff,%d2
+        divu.w  #100,%d2
+        move.l  %d2,%d0
+        bsr.s   8f
+        move.b  #'.',(%a1)+
+        clr.w   %d2
+        swap    %d2                               | the hundredths alone
+        move.l  %d2,%d0
+        divu.w  #10,%d0
+        bsr.s   8f
+        swap    %d0
+        bsr.s   8f
+5:      move.b  #'s',(%a1)+
+        clr.b   (%a1)
+        movem.l (%sp),%d2-%d3
+        addq.l  #8,%sp
+        rts
+        | 7: d0's low word, 10..999, without a leading zero; 8: the units
+        | digit of d0's low word. Clobber d3.
+7:      and.l   #0xffff,%d0
+        divu.w  #100,%d0
+        tst.w   %d0
+        beq.s   6f
+        bsr.s   8f                                | hundreds
+6:      swap    %d0
+        and.l   #0xffff,%d0
+        divu.w  #10,%d0
+        bsr.s   8f                                | tens
+        swap    %d0                               | units
+8:      move.l  %d0,%d3
+        and.l   #0xffff,%d3
+        divu.w  #10,%d3
+        swap    %d3
+        add.l   #'0',%d3
+        move.b  %d3,(%a1)+
+        rts
+
+        | cave32: bus_kr, the followers' k, Ef's and Es's release fixed
+        | (40 ms) and the others written by bus_krow; bus_kf, its sixteenths.
+        .text                     | elemod: was .section .btab,"a"
+        .align  2
+bus_kr:                                           | Ef's release, Es's attack and
+        .long   8929216, 0, 8929216, 0           | release, Eh's release
+bus_kf:
+        .long   16384, 17109, 17867, 18658, 19484, 20347, 21247, 22188
+        .long   23170, 24196, 25268, 26386, 27554, 28774, 30048, 31379
+
+
+        | ------------------------------------------------------------------
+        | cave27: sum_out, vs_body's sum below 0 dB OUT, with its registers
+        | (a1 the PRE pair, a3 the voices, a4 the (cL, cR) table, d7 OUT):
+        | OUT into each cL and cR, then plain_sum with PRE times OUT.
+        | ------------------------------------------------------------------
+        .text                     | elemod: was .section .bsout,"ax"
+        .align  2
+sum_out:
+        movclr.l %acc1,%d0                        | clear for PRE R's mac
+        move.l  %a4,%a2
+        moveq   #15,%d5
+3:      move.l  (%a2),%d0
+        mac.l   %d0,%d7,%acc0
+        movclr.l %acc0,%d0
+        move.l  %d0,(%a2)+
+        subq.l  #1,%d5
+        bpl.s   3b
+        plain_sum 1
+        rts
+
+
+
+
+
+
+        | ------------------------------------------------------------------
+        | cave29: bus_fltw(), from bus_refresh: HPF and LPF from the current
+        | kit into bus_flt (bit 0 HPF, bit 1 LPF), each filter's coefficients
+        | at its FRQ worked out when it changes, and a filter's state cleared
+        | as it comes on. HPF 0 and LPF past BUS_FTOP are OFF; HPF past it
+        | works at BUS_FTOP. Clobbers d0/d1/a0/a1.
+        |   bus_fcoef(d0 = FRQ, a2 = a filter: its FRQ, a1, a2, a3): its
+        |       coefficients for 24 kHz, as TransientDSP's StateVariableFilter
+        |       at Q 0.707, if FRQ has changed. From flt_pole's p, K = tan(pi
+        |       fc / 48000) = (1 - p) / (1 + p); at 24 kHz tan(2 pi fc /
+        |       48000) = 2K / (1 - K^2), so, with D = (1 + K^2)^2 + 2 sqrt(2) K
+        |       (1 - K^2), a1 = (1 - K^2)^2 / D, a2 = 2K (1 - K^2) / D, a3 =
+        |       4K^2 / D, Q31, D and the numerators Q29 (D < 4 with K < 1, FRQ
+        |       up to 117). Integer divides and multiplies (bdiv, bmulh), out
+        |       of the audio interrupt.
+        | ------------------------------------------------------------------
+        .text                     | elemod: was .section .bflt,"ax"
+        .align  2
+bus_fltw:
+        lea     -8(%sp),%sp
+        movem.l %d2/%a2,(%sp)
+        moveq   #0,%d2
+        move.l  #ID_HPF,%d0
+        jsr     bus_play
+        add.l   #64,%d0                           | stock's FRQ scale, 0 OFF
+        beq.s   2f
+        moveq   #BUS_FTOP,%d1
+        cmp.l   %d1,%d0
+        ble.s   1f
+        move.l  %d1,%d0
+1:      lea     bus_chp,%a2
+        bsr.s   bus_fcoef
+        moveq   #1,%d2
+2:      move.l  #ID_LPF,%d0
+        jsr     bus_play
+        add.l   #64,%d0
+        moveq   #BUS_FTOP,%d1
+        cmp.l   %d1,%d0
+        bgt.s   3f                                | past the top: OFF
+        lea     bus_clp,%a2
+        bsr.s   bus_fcoef
+        addq.l  #2,%d2
+3:      move.l  bus_flt,%d0
+        not.l   %d0
+        and.l   %d2,%d0                           | the filters coming on
+        btst    #0,%d0
+        beq.s   4f
+        lea     bus_shs,%a0
+        bsr.s   8f
+4:      btst    #1,%d0
+        beq.s   5f
+        lea     bus_sls,%a0
+        bsr.s   8f
+5:      move.l  %d2,bus_flt
+        movem.l (%sp),%d2/%a2
+        addq.l  #8,%sp
+        rts
+8:      moveq   #3,%d1
+6:      clr.l   (%a0)+
+        subq.l  #1,%d1
+        bpl.s   6b
+        rts
+
+        .align  2
+bus_fcoef:
+        cmp.l   (%a2),%d0
+        beq.w   9f
+        move.l  %d0,(%a2)
+        lea     -16(%sp),%sp
+        movem.l %d2-%d5,(%sp)
+        lea     flt_pole,%a0
+        move.l  (%a0,%d0.l*4),%d1                 | p
+        move.l  #0x80000000,%d0
+        sub.l   %d1,%d0
+        lsr.l   #1,%d0                            | (1 - p) / 2
+        add.l   #0x80000000,%d1
+        lsr.l   #1,%d1                            | (1 + p) / 2
+        jsr     bdiv
+        move.l  %d0,%d4                           | K
+        move.l  %d0,%d1
+        jsr     bmulh
+        move.l  %d0,%d5                           | K^2, and 4K^2 Q29
+        move.l  #0x80000000,%d0
+        sub.l   %d5,%d0
+        move.l  %d0,%a1                           | 1 - K^2
+        move.l  %d4,%d1
+        jsr     bmulh
+        move.l  %d0,%a0                           | K (1 - K^2)
+        move.l  #0x5a82799a,%d1                   | sqrt(2) / 2
+        jsr     bmulh
+        move.l  %d0,%d4                           | 2 sqrt(2) K (1 - K^2), Q29
+        move.l  %d5,%d0
+        lsr.l   #1,%d0
+        add.l   #0x40000000,%d0                   | 1 + K^2, Q30
+        move.l  %d0,%d1
+        jsr     bmulh                             | its square, Q29
+        add.l   %d0,%d4                           | D
+        move.l  %a1,%d0
+        move.l  %d0,%d1
+        jsr     bmulh
+        lsr.l   #2,%d0                            | (1 - K^2)^2, Q29
+        move.l  %d4,%d1
+        jsr     bdiv
+        move.l  %d0,4(%a2)                        | a1
+        move.l  %a0,%d0
+        lsr.l   #1,%d0                            | 2K (1 - K^2), Q29
+        move.l  %d4,%d1
+        jsr     bdiv
+        move.l  %d0,8(%a2)                        | a2
+        move.l  %d5,%d0
+        move.l  %d4,%d1
+        jsr     bdiv
+        move.l  %d0,12(%a2)                       | a3
+        movem.l (%sp),%d2-%d5
+        lea     16(%sp),%sp
+9:      rts
+
+        | cave24's tail: the bus shaper's run-time words.
+        .text                     | elemod: was .section .bband,"a"
+        .align  2
+        | Written at run time: the current kit's ATK << 24 | SUS << 16 | 1,
+        | 0 at MIX 0, from the idle tick (bus_refresh); the bus's follower
+        | state, Ef, Es, Eh, the gain (Q24), its index and the flag, cleared
+        | by vs_body while the bus is off.
+        .align  2
+bus_shp:
+        .long   0
+bus_state:
+        .space  24
+        .text                     | elemod: was .section .bbuf,"a"
+        .align  2
+bus_buf:
+        .space  FRAMES * 8                        | (L, R) a frame
+
+        | cave22's tail: the detector's 16 filtered samples and each
+        | sub-block's level; the filters on (bus_flt, from bus_fltw); each
+        | filter's FRQ (-1 before the first), a1, a2 and a3; each one's two
+        | stages' ic1, ic2.
+        .text                     | elemod: was .section .bqbuf,"a"
+        .align  2
+bus_mb:
+        .space  FRAMES / 2 * 4
+bus_lv:
+        .space  4 * 4
+bus_flt:
+        .long   0
+bus_chp:
+        .long   -1, 0, 0, 0
+bus_clp:
+        .long   -1, 0, 0, 0
+bus_shs:
+        .space  16
+bus_sls:
+        .space  16
 
         .text
 
@@ -2856,7 +4324,7 @@ vd_param_delta:
         move.l  28(%sp),%d2
         and.l   #0xff,%d2                         | funcHeld
         lea     shp_delta,%a1
-        jsr     ca_each
+        jsr     bus_each
         bra.s   7b
 9:      movem.l (%sp),%d2-%d3/%a2
         lea     12(%sp),%sp
@@ -3117,10 +4585,13 @@ vd_param_text:
 5:      move.b  (%a0)+,(%a1)+
         bne.s   5b
         moveq   #1,%d0                            | written
-        bra.s   99f
+        bra.w   99f
 11:     move.l  %d4,%d0
         jsr     shp_ours
-        bne.s   98f
+        bne.w   98f
+        move.l  %d4,%d0
+        jsr     bus_ours
+        beq.w   16f                               | elemod 1.7: a SHAPER knob
         move.l  8(%a2),%d0                        | the value shown, 8.8, as above:
         asr.l   #8,%d0                            | ATK and SUS 0..127 (64 the
         move.l  %d4,%d1                           | centre), POL 0..1
@@ -3133,11 +4604,50 @@ vd_param_text:
 15:     move.l  %d3,%a1
         jsr     shp_text_v
         moveq   #1,%d0                            | written
-        bra.s   99f
+        bra.w   99f
+        | elemod 1.7: the SHAPER page's knobs, from t's value (the dial):
+        | HPF and LPF go on as stock's FRQ, in hertz, but for OFF (HPF 0,
+        | LPF past BUS_FTOP; HPF past it shows BUS_FTOP, where it works), as
+        | rytm-mods' hpf_text; the others are written by bus_vtext.
+16:     move.l  8(%a2),%d0
+        asr.l   #8,%d0
+        bpl.s   17f
+        moveq   #0,%d0
+17:     moveq   #127,%d1
+        cmp.l   %d1,%d0
+        ble.s   18f
+        move.l  %d1,%d0
+18:     cmp.l   #ID_HPF,%d4
+        beq.s   19f
+        cmp.l   #ID_LPF,%d4
+        beq.s   20f
+        sub.l   #64,%d0                           | -64..63; TRM its dB
+        move.l  %d4,%d1
+        move.l  %d3,%a1
+        jsr     bus_vtext
+        moveq   #1,%d0                            | written
+        bra.w   99f
+19:     tst.l   %d0                               | HPF
+        beq.s   21f
+        moveq   #BUS_FTOP,%d1
+        cmp.l   %d1,%d0
+        ble.s   22f
+        move.l  %d1,%d0
+        bra.s   22f
+20:     moveq   #BUS_FTOP,%d1                     | LPF
+        cmp.l   %d1,%d0
+        bgt.s   21f
+22:     lsl.l   #8,%d0
+        move.l  %d0,%d2
+        moveq   #ID_STOCK_FRQ,%d4
+        bra.w   9f
+21:     move.l  %d3,%a1
+        lea     txt_off,%a0
+        bra.w   5b
 9:      move.l  %d4,4(%a2)                        | stock goes on as that id,
         move.l  %d2,8(%a2)                        | with that value
         moveq   #2,%d0
-        bra.s   99f
+        bra.w   99f
 98:     moveq   #0,%d0
 99:     movem.l (%sp),%d2-%d4/%a2
         lea     16(%sp),%sp
@@ -3145,8 +4655,8 @@ vd_param_text:
 
         | ------------------------------------------------------------------
         | param_knob_draw past its prologue, where 0004's gate rejoins
-        | (param_knob_draw_body): over `movel %sp@(28),%d2; movel %sp@(40),%d3`,
-        | both re-emitted, rejoining at 0x400a858c. The frame holds d2-d5;
+        | (param_knob_draw_body): over the loads of the value and the canvas
+        | arguments into d2 and d3, both re-emitted, rejoining at 0x400a858c. The frame holds d2-d5;
         | 24(%sp) is the id and 28(%sp) the value, the caller's argument slots,
         | which stock overwrites itself for its tail call; 40, 44 and 48(%sp)
         | are the canvas, x and y. TYP is the value argument (from 1.5;
@@ -3196,8 +4706,8 @@ flt_glyph:
         rts
 
         | ------------------------------------------------------------------
-        | sound_page_draw at its page compare, `moveq #6,%d1; cmpl %d0,%d1` and
-        | the first half of `bnew 0x400d3134`, d0 the view's page and the
+        | sound_page_draw at its compare of the page with 6 and the first half
+        | of the branch to 0x400d3134, d0 the view's page and the
         | knobs already drawn; the stack is at the frame. FILTER and every
         | other page go on as stock's. DAC FILTER draws stock's FILTER graph
         | (filter_graph_draw) in the top row, over FRQ and RES - the box at x
@@ -3344,13 +4854,18 @@ shp_snap_acc:                                     | FUNC + turn's sum, 8.8
         .long   0
 shp_snap_id:                                      | and the knob it is for
         .long   0
+bus_out:                                          | the plain sum's trim, Q31: 0 dB
+        .long   0x7fffffff                        | (elemod 1.7: never written)
+bus_outg:                                         | TRM's gain, Q31, bus_outw's
+        .long   0x7fffffff
 
         | ------------------------------------------------------------------
         | The transient shaper's and POL's knobs, ATK, SUS and POL. Their values
         | live outside the entry word hpf_track holds: ATK and SUS signed,
         | -64..63, and POL, in the sound field vd_shp (the dials 0..127, 64
         | the centre). All 0 is no shaping, not inverted.
-        |   shp_ours(d0 = id) -> Z set for ID_ATK, ID_SUS and ID_POL.
+        |   shp_ours(d0 = id) -> Z set for ID_ATK, ID_SUS, ID_POL and the
+        |                                 SHAPER page's ids, ID_MIX..ID_REL.
         |   shp_entry(a0 = live sound) -> d0 = ATK << 24 | SUS << 16 | POL << 8,
         |                                 from vd_shp. Clobbers d1.
         |   shp_value(d0 = id, a0 = live sound) -> d0, the field: ATK and SUS
@@ -3364,11 +4879,13 @@ shp_snap_id:                                      | and the knob it is for
         |                                 once the turn has added up to snap
         |                                 (mod.toml) steps that way;
         |                                 POL on for a delta up, off for one
-        |                                 down.
+        |                                 down. OUT held to -24..0. Written
+        |                                 through shp_put.
         |   shp_set(d0 = id, d1 = value): the selected track's sound and its
         |                                 shp_track entry, then the change
         |                                 notice, as flt_set.
-        |   shp_text(d0 = id, a1 = buffer): "+12", "0", "-30"; POL "+" or "-".
+        |   shp_text(d0 = id, a1 = buffer): "+12", "0", "-30"; POL "+" or "-";
+        |                                 ATT and REL their times (bus_ttext).
         | The last four clobber d0/d1/a0/a1.
         | ------------------------------------------------------------------
         .align  2
@@ -3376,6 +4893,22 @@ shp_ours:
         cmp.l   #ID_ATK,%d0
         beq.s   9f
         cmp.l   #ID_SUS,%d0
+        beq.s   9f
+        cmp.l   #ID_ATT,%d0
+        beq.s   9f
+        cmp.l   #ID_REL,%d0
+        beq.s   9f
+        cmp.l   #ID_LPF,%d0
+        beq.s   9f
+        cmp.l   #ID_HPF,%d0
+        beq.s   9f
+        cmp.l   #ID_OUT,%d0
+        beq.s   9f
+        cmp.l   #ID_MIX,%d0
+        beq.s   9f
+        cmp.l   #ID_BATK,%d0
+        beq.s   9f
+        cmp.l   #ID_BSUS,%d0
         beq.s   9f
         cmp.l   #ID_POL,%d0
 9:      rts
@@ -3430,22 +4963,13 @@ shp_value:
         .align  2
 shp_get:
         move.l  %d0,-(%sp)
-        jsr     shared_cur_sound
+        jsr     shp_now
         move.l  (%sp)+,%d1
-        tst.l   %d0
-        beq.s   8f
-        move.l  %d1,%d0
-        bsr.s   shp_value
         cmp.l   #ID_POL,%d1
         beq.s   7f
         add.l   #64,%d0
 7:      lsl.l   #8,%d0
         rts
-8:      moveq   #0,%d0                            | no sound: the defaults
-        cmp.l   #ID_POL,%d1
-        beq.s   9f
-        move.l  #64 << 8,%d0
-9:      rts
 
         .align  2
 shp_delta:
@@ -3453,11 +4977,7 @@ shp_delta:
         movem.l %d3-%d4,(%sp)
         move.l  %d0,%d3                           | the id
         move.l  %d1,%d4                           | the delta
-        jsr     ca_sound
-        tst.l   %d0
-        beq.w   9f
-        move.l  %d3,%d0
-        bsr.w   shp_value                         | the field now
+        jsr     shp_now                           | the field now
         cmp.l   #ID_POL,%d3
         bne.w   1f
         tst.l   %d4
@@ -3516,9 +5036,19 @@ shp_delta:
         cmp.l   %d1,%d0
         bge.w   3f
         move.l  %d1,%d0
-3:      move.l  %d0,%d1
+3:      cmp.l   #ID_OUT,%d3
+        bne.s   15f
+        moveq   #0,%d1
+        cmp.l   %d1,%d0
+        ble.s   14f
+        move.l  %d1,%d0                           | OUT: 0 dB at most
+14:     moveq   #-24,%d1
+        cmp.l   %d1,%d0
+        bge.s   15f
+        move.l  %d1,%d0                           | and -24 dB at least
+15:     move.l  %d0,%d1
         move.l  %d3,%d0
-        bsr.w   shp_set
+        jsr     shp_put
 9:      movem.l (%sp),%d3-%d4
         lea     8(%sp),%sp
         rts

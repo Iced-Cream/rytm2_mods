@@ -32,7 +32,8 @@
         | ------------------------------------------------------------------
         | trig_fire, where the trig's velocity is finalised.
         |
-        | Reached by a jmp over `movel %sp@(60),%d0; addal %a2,%a3`. After those,
+        | Reached by a jmp over the velocity's load into d0 and the track base's
+        | addition into a3. After those,
         | d0 is the velocity (the step's own, or the track default), a3 the track
         | base, and %sp@(72) the step's velocity as vel << 8, or -1 when the step
         | has none. trig_fire stores d0 << 8 and the low word of %sp@(72) into the

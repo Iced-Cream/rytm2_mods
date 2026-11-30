@@ -14,19 +14,22 @@
  "sites": [
   {
    "addr": "0x4012135e",
-   "stock": "4e924fef0018",
+   "len": 6,
+   "stock_sha256": "678c959ff67f83d38d2b48b568085abddb991a7128c2c6626e6562f16c84d45a",
    "op": "jmp",
    "target": "main_rms_rms_scan"
   },
   {
    "addr": "0x401e123c",
-   "stock": "40037a56",
+   "len": 4,
+   "stock_sha256": "2fea2f4a481057355dec1a47da9c9b2bcfa67c0d95059f9088448569db17afb0",
    "op": "ptr",
    "target": "main_rms_vol_knob_draw"
   },
   {
    "addr": "0x401e1240",
-   "stock": "40037c26",
+   "len": 4,
+   "stock_sha256": "652aedd679a23ad02f24f91062816b84720731421e97c74200014eaabda3f291",
    "op": "ptr",
    "target": "main_rms_vol_knob_draw_alt"
   }
@@ -42,19 +45,22 @@
    "sites": [
     {
      "addr": "0x401213ca",
-     "stock": "4e924fef0018",
+     "len": 6,
+     "stock_sha256": "678c959ff67f83d38d2b48b568085abddb991a7128c2c6626e6562f16c84d45a",
      "op": "jmp",
      "target": "main_rms_rms_scan"
     },
     {
      "addr": "0x401e14ec",
-     "stock": "40037a56",
+     "len": 4,
+     "stock_sha256": "2fea2f4a481057355dec1a47da9c9b2bcfa67c0d95059f9088448569db17afb0",
      "op": "ptr",
      "target": "main_rms_vol_knob_draw"
     },
     {
      "addr": "0x401e14f0",
-     "stock": "40037c26",
+     "len": 4,
+     "stock_sha256": "652aedd679a23ad02f24f91062816b84720731421e97c74200014eaabda3f291",
      "op": "ptr",
      "target": "main_rms_vol_knob_draw_alt"
     }

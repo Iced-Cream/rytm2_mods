@@ -30,7 +30,7 @@
         .equ    MGR_ICON,       0x400f9ae6
         .equ    SP_COUNTED_VT,  0x401ccab4        | shared_ptr control block, as SAVE TRACK's
         .equ    MSG_FX,         0x40241249        | stock's "ONLY ON SOUND TRACKS"
-        .equ    CTOR_REJOIN,    0x400f9e9c        | the constructor's `lea %sp@(128),%sp; rts`
+        .equ    CTOR_REJOIN,    0x400f9e9c        | the constructor's frame pop and return
 
         .text
 

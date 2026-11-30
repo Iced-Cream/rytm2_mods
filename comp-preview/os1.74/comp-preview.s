@@ -299,9 +299,9 @@
         | comp_probe - the producer, detoured at 0x401213a0, just after the effects
         | call at 0x4012139a returns. That is the window where the receive buffer
         | holds this block's voices and 0x4009ef40 at 0x4012143a has not yet been
-        | able to overwrite them. Six bytes of jmp displace `addql #4,%sp`,
-        | `clrl %d1` and the first half of `lea 0x8000e508,%a1`; all three are
-        | re-emitted before rejoining at 0x401213aa.
+        | able to overwrite them. The six-byte jmp displaces the call's stack
+        | pop, a register clear and the first half of the next address load;
+        | all three are re-emitted before rejoining at 0x401213aa.
         |
         | Interrupt context: no allocation and no call. MACSR rests at 0x20 -
         | signed, fractional, truncating, accumulator saturation off - which is what

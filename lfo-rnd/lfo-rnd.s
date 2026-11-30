@@ -32,8 +32,11 @@
         | be p-locked, scene-locked, reached over MIDI and modulated (elemod
         | 1.3, needs core-ar2 0.9).
         |
-        | Parameter ids 1..4 are dead Error records, renamed by registry patches.
-        | Field = id - 1, so the nibble shift is field * 4 and odd fields are depths.
+        | The page's four knobs are the mod's own knob ids, __knobs + 0..3 (elemod
+        | 1.4, "knobs": 4; 1.3 and rytm-mods borrowed stock ids 1..4, dead Error
+        | records renamed by registry patches). Field = id - __knobs, so the
+        | nibble shift is field * 4 and odd fields are depths. Their labels and
+        | names are core_lock_params', their looks core_knob_looks' (below).
         |
         | lfo-rnd 1.0 and rytm-mods kept the same word in the sound's parameter
         | word at sound index 0 (live sound +0x14, storage slot 41), which no stock
@@ -49,7 +52,9 @@
 
         .equ    PAGE_RND,       12
         .equ    PAGE_LFO,       3
-        .equ    ID_FIRST,       1
+        .equ    ID_FIRST,       __knobs           | elemod 1.4: the linker's run of 4
+        .equ    LOOK_DST,       67                | stock id 67, LFO DST: its knob draws the name
+        .equ    LOOK_DEP,       2                 | stock id 2: the dial DP1 had in 1.3
         .equ    OFF_PARAMS,     0x14              | live sound parameter array
         .equ    OFF_MACHINE,    0x68              | live sound machine byte
         .equ    PARAM_ROM,      0x401bf918        | 0x34-byte ROM parameter records
@@ -60,7 +65,7 @@
         .equ    VT_CONFIG_CHANGED, 16             | the sound accessor's change notice
         .equ    SOUND_CONFIG_CHANGED, 0x401cb5dc  | SoundConfigChangedInfo's vtable
 
-        .extern core_store_get, core_store_set, core_param_int
+        .extern core_store_get, core_store_set, core_param_int, core_knob_list_id
         .extern lfo_rnd_ds1, lfo_rnd_dp1, lfo_rnd_ds2, lfo_rnd_dp2
 
         .text
@@ -225,20 +230,19 @@ setting_of:
 1:      rts
 
         | ------------------------------------------------------------------
-        | get(id, *value), core_params: ids 1..4 for the dials.
+        | get(id, *value), core_params: the four knob ids for the dials.
         |
-        | Values are 8.8 on the 0..127 scale. A destination shows as its list
-        | position times eight, which spaces its sixteen positions evenly across
-        | the dial. A depth shows as its stop: the sixteen depths spread evenly
-        | over the knob's travel, so each turn of the knob moves the needle the
-        | same distance and the knob reads as a sixteen position selector. The
-        | popup reads the setting from the sound instead, so it shows N or the
-        | destination's name (text).
+        | Values are 8.8 on the 0..127 scale. A destination answers its
+        | container index, which LFO DST's knob draws as its name. A depth shows
+        | as its stop: the sixteen depths spread evenly over the knob's travel,
+        | so each turn of the knob moves the needle the same distance and the
+        | knob reads as a sixteen position selector. The popup reads the setting
+        | from the sound instead, so it shows N or the destination's name (text).
         | ------------------------------------------------------------------
         .align  2
 lfo_rnd_get:
         move.l  4(%sp),%d0
-        subq.l  #ID_FIRST,%d0
+        sub.l   #ID_FIRST,%d0
         bsr.s   setting_of
         btst    #0,%d1
         beq.s   2f
@@ -260,7 +264,7 @@ lfo_rnd_get:
         | A destination writes on every turn, as LFO DST does: the destination
         | list does not scroll itself, the picker moves its highlight to the
         | value it reads back after the write. YES commits that entry through
-        | setter_gate; NO writes back the value the list opened on.
+        | apply_gate; NO writes back the value the list opened on.
         | ------------------------------------------------------------------
         .align  2
 lfo_rnd_delta:
@@ -268,7 +272,7 @@ lfo_rnd_delta:
         movem.l %d2-%d3/%a2,(%sp)                 | view 16, id 20, delta 24
         move.l  16(%sp),%a2                       | the view, for shared_mark_changed
         move.l  20(%sp),%d3
-        subq.l  #ID_FIRST,%d3                     | field
+        sub.l   #ID_FIRST,%d3                     | field
         move.l  24(%sp),%d2
         asr.l   #8,%d2                            | whole steps, sign preserved
         beq.s   7f
@@ -309,7 +313,7 @@ lfo_rnd_text:
         move.l  %d2,-(%sp)
         move.l  8(%sp),%a0
         move.l  4(%a0),%d0
-        subq.l  #ID_FIRST,%d0
+        sub.l   #ID_FIRST,%d0
         move.l  %d0,%d2                           | field
         move.l  %d0,%d1
         bsr.w   nibble                            | d0 = 0..15
@@ -366,44 +370,11 @@ dst_name:
         rts
 
         | ------------------------------------------------------------------
-        | param_knob_draw for ids 1 and 3, the two destination knobs.
-        |
-        | Entered by a jmp at the entry: (%sp) return, 4 the parameter set, 8 the id,
-        | 12 the value in 8.8, and 24/28/32 the three the field is placed by.
-        |
-        | Stock's own LFO DST callback draws exactly what these knobs want - it maps
-        | the value through the sound's parameters to a short name and draws that,
-        | with no dial - and read_gate already makes our value read as the container
-        | index it expects. So rather than draw it again here, the arguments are
-        | shuffled into the frame param_knob_draw would have built for a callback and
-        | the call is handed to lfo_dst_knob_draw.
-        |
-        | That frame is (functor, value, x, y, h, 1), written over our own argument
-        | slots in place, exactly as param_knob_draw does at 0x400a85a8. The functor
-        | slot keeps whatever it held: the invoker reads the value at its +8 and the
-        | three at +12/+16/+20 and nothing else - checked instruction by instruction -
-        | so it never looks at it.
+        | DS1 and DS2's dial: stock's LFO DST graphic (lfo_dst_knob_draw), which
+        | draws the destination's short name with no dial. elemod 1.4: through
+        | core_knob_looks (lfo_rnd_looks_ds1/_ds2, below), where 1.3 jumped from
+        | param_knob_draw's entry itself, the instructions core-ar2 0.13 takes.
         | ------------------------------------------------------------------
-        .align  2
-        .globl  lfo_rnd_knob_draw_gate
-lfo_rnd_knob_draw_gate:
-knob_draw_gate:
-        move.l  8(%sp),%d0
-        moveq   #2,%d1
-        or.l    %d1,%d0                           | 1 and 3 are the destinations
-        moveq   #3,%d1
-        cmp.l   %d1,%d0
-        bne.s   9f
-        move.l  12(%sp),8(%sp)                    | the value moves down one slot
-        move.l  24(%sp),12(%sp)
-        move.l  28(%sp),16(%sp)
-        move.l  32(%sp),20(%sp)
-        moveq   #1,%d0
-        move.l  %d0,24(%sp)
-        jmp     lfo_dst_knob_draw
-9:      lea     %sp@(-16),%sp                     | displaced
-        moveml  %d2-%d5,%sp@                      | displaced
-        jmp     param_knob_draw_body
 
         | ------------------------------------------------------------------
         | set_field(d0 = new setting 0..15, d1 = field)
@@ -485,7 +456,7 @@ pos_of:
 lfo_rnd_read_gate:
 read_gate:
         move.l  8(%sp),%d0
-        subq.l  #ID_FIRST,%d0
+        sub.l   #ID_FIRST,%d0
         moveq   #3,%d1
         cmp.l   %d1,%d0
         bhi.s   9f
@@ -497,28 +468,41 @@ read_gate:
         jmp     param_set_read_body
 
         | ------------------------------------------------------------------
-        | param_set_value for ids 1..4, where the destination list's commit lands.
+        | Where the destination list's commit lands for ids 1..4 (1.5).
         |
-        | Entered by a jmp at the entry: (%sp) return, 4 the parameter set, 8 the
-        | id, 12 the value in 8.8. The list writes the chosen parameter's container
-        | index, so it maps back to a position here and the field is rewritten in
-        | place. A destination the sixteen do not hold is left alone, as is a depth
-        | id: the list never offers one, and letting stock write it would overwrite
-        | the packed word with a raw value.
+        | YES commits through the parameter set's setter, which since core 0.17
+        | is core's (ev_param_set), so lfo-rnd no longer takes its entry. The
+        | setter clamps, checks and calls the class's apply (+0x30), which asks
+        | param_container_index for the id and returns at once for a negative
+        | one: what core answers for every own id. This stub is that branch,
+        | the 8 bytes after the call (the stack pop, the result kept and the
+        | branch on a negative one), so it runs
+        | only for an own id, with the set in %a2, the id in %d2 and the clamped
+        | value (8.8) in %d3; the apply's frame saved %d2-%d7/%a2, and its exit
+        | restores them. The value is the chosen parameter's container index,
+        | which maps back to a position, and the field is rewritten in place.
+        | A destination the sixteen do not hold, a depth id and every other own
+        | id leave as stock would: nothing written. The setter's return reads
+        | the value back through read_gate, so ev_param_set sees the new one.
         | ------------------------------------------------------------------
+        .equ    APPLY_RESUME,   0x400a9dc6        | the apply after its blt.w
+        .equ    APPLY_DONE,     0x400a9eb2        | the apply's exit
         .align  2
-        .globl  lfo_rnd_setter_gate
-lfo_rnd_setter_gate:
-setter_gate:
-        move.l  8(%sp),%d0
-        subq.l  #ID_FIRST,%d0
+        .globl  lfo_rnd_apply_gate
+lfo_rnd_apply_gate:
+        addq.l  #4,%sp                            | displaced
+        move.l  %d0,%d4                           | displaced
+        blt.s   1f
+        jmp     APPLY_RESUME
+1:      move.l  %d2,%d0
+        sub.l   #ID_FIRST,%d0
         moveq   #3,%d1
         cmp.l   %d1,%d0
-        bhi.s   9f
-        move.l  %d0,-(%sp)                        | field
+        bhi.s   9f                                | not ours
         btst    #0,%d0
-        bne.s   8f                                | a depth: swallow it
-        move.l  16(%sp),%d0                       | the value
+        bne.s   9f                                | a depth: nothing to write
+        move.l  %d0,-(%sp)                        | field
+        move.l  %d3,%d0
         lsr.l   #8,%d0                            | -> container index
         bsr.w   pos_of
         tst.l   %d0
@@ -530,33 +514,30 @@ setter_gate:
         subq.l  #1,%d1
         beq.s   7f
         clr.l   -(%sp)                            | lfo-rnd 1.0's word moved out:
-        move.l  16(%sp),-(%sp)                    | clear it in the kit's bank too
-        move.l  16(%sp),%a1                       | the parameter set
+        move.l  %d2,-(%sp)                        | clear it in the kit's bank too
+        move.l  %a2,%a1                           | the parameter set
         jsr     shared_mark_changed_set
         addq.l  #8,%sp
-7:      jsr     notify                            | elemod 1.1: was shared_mark_changed_set
+7:      jsr     notify
 8:      addq.l  #4,%sp
-        rts
-9:      lea     %sp@(-40),%sp                     | displaced
-        moveml  %d2-%d7/%a2,%sp@                  | displaced
-        jmp     param_set_value_body
+9:      jmp     APPLY_DONE
 
         | ------------------------------------------------------------------
         | The destination list, filtered to our sixteen.
         |
-        | Reached by a jmp over the `jsr dest_list_build` inside the list view's
-        | constructor - the six bytes are that call alone, and the `addql #8,%sp`
-        | after it is NOT displaced, so it must not be re-emitted here: the stub
+        | Reached by a jmp over the call to dest_list_build inside the list view's
+        | constructor - the six bytes are that call alone, and the stack pop of its
+        | two arguments after it is NOT displaced, so it must not be re-emitted here: the stub
         | rejoins at it and stock pops the arguments once. The frame is still the
         | constructor's: %fp@(20) is the CONTAINER
         | INDEX of the parameter the list is for - not its id - and %fp@(-88) takes
         | the vector, whose +0 and +4 are begin and end.
         |
-        | Two things have to match. The mask at %fp@(32) is 0x600 for the LFO DST list
-        | and 0x200 for MOD SETUP's, which the same constructor builds at 0x4004bab8;
-        | and the index is 0, the sound's free word, which no stock parameter uses -
-        | LFO DST's own is 4. MOD SETUP passes its route slot in that argument, and
-        | slot 0 would otherwise look exactly like ours.
+        | Three things have to match. The mask at %fp@(32) is 0x600 for the LFO DST
+        | list and 0x200 for MOD SETUP's, which the same constructor builds at
+        | 0x4004bab8; the index is -1, what core's param_container_index answers
+        | for a mod's own knob id (LFO DST's own is 4; elemod 1.4, was the 0 1.3's
+        | record patches gave ids 1..4); and core_knob_list_id is DS1 or DS2 (1.5).
         |
         | The panel is moved to the left edge here too. Its geometry reached the view
         | before this point - x at +184, width at +188 - and stock's 49 + 79 puts it
@@ -578,7 +559,11 @@ list_filter_gate:
         move.l  #0x600,%d0                        | LFO DST's list, not MOD SETUP's
         cmp.l   %fp@(32),%d0
         bne.s   8f
-        tst.l   %fp@(20)                          | and container index 0, so ours
+        moveq   #-1,%d0                           | container index -1, a knob with
+        cmp.l   %fp@(20),%d0                      | no sound slot (elemod 1.4: was 0)
+        bne.s   8f
+        move.l  core_knob_list_id,%d0             | and the list DS1's or DS2's
+        bsr.w   ds_of
         bne.s   8f
         move.l  %fp@(8),%a0                       | the view being built
         clr.l   LIST_X(%a0)                       | against the left edge, not the right
@@ -607,45 +592,73 @@ list_filter_gate:
         jmp     dest_list_build_resume
 
         | ------------------------------------------------------------------
+        | ds_of(d0 = a knob id) -> Z set when it is DS1's or DS2's. Clobbers d0.
+        | ------------------------------------------------------------------
+        .align  2
+ds_of:
+        sub.l   #ID_FIRST,%d0
+        bclr    #1,%d0                            | 0 (DS1) and 2 (DS2) -> 0
+        tst.l   %d0
+        rts
+
+        | ------------------------------------------------------------------
+        | cidx_of(4(%sp) = a knob id, d0 = stock's container index) -> d0
+        |
+        | A mod's own knob id has container index -1 (core's
+        | param_container_index), as has the list DS1 or DS2 opens. So that only
+        | the knob whose list it is matches it, the page's other three answer
+        | -2, which no list holds: DS1 and DS2 do not share a list, and DP1 and
+        | DP2 cancel it on release as any other knob does (elemod 1.4; in 1.3
+        | they shared index 0 from the record patches). Changes only d0.
+        | ------------------------------------------------------------------
+        .align  2
+cidx_of:
+        move.l  %d1,-(%sp)
+        move.l  8(%sp),%d1                        | the id
+        sub.l   #ID_FIRST,%d1
+        cmpi.l  #3,%d1
+        bhi.s   9f                                | not one of ours: stock's index
+        btst    #0,%d1
+        bne.s   1f                                | DP1, DP2
+        add.l   #ID_FIRST,%d1
+        cmp.l   core_knob_list_id,%d1
+        beq.s   9f                                | the list's own DS: stock's -1
+1:      moveq   #-2,%d0
+9:      move.l  (%sp)+,%d1
+        rts
+
+        | ------------------------------------------------------------------
         | The picker's test for whether the open list is this knob's.
         |
-        | Reached by a jmp over `jsr param_container_index` at 0x40039d32, with
+        | Reached by a jmp over the call to param_container_index at 0x40039d32, with
         | the id at (%sp). Stock keeps the open list when its container index
         | matches the knob's, and cancels it and opens the knob's own otherwise.
-        | DS1 and DS2 share index 0, so turning one with the other's list up
-        | moved that list, and YES wrote the value into the list's parameter.
-        | The list does not record its parameter, so list_new_gate keeps it in
-        | list_owner; one of ours that does not own the list answers -1.
+        | DS1 and DS2 share index -1, so turning one with the other's list up
+        | would move that list, and YES would write the value into the list's
+        | parameter. The list does not record its parameter; core keeps its
+        | knob in core_knob_list_id (1.5), and cidx_of answers -2 for the others.
         | ------------------------------------------------------------------
         .equ    LIST_SAME_RESUME, 0x40039d38
         .align  2
         .globl  lfo_rnd_list_same_gate
 lfo_rnd_list_same_gate:
-list_same_gate:
         jsr     param_container_index             | displaced
-        tst.l   %d0
-        bne.s   9f                                | not one of ours
-        move.l  (%sp),%d1                         | the id
-        cmp.b   list_owner,%d1
-        beq.s   9f
-        moveq   #-1,%d0
-9:      jmp     LIST_SAME_RESUME
+        move.l  (%sp),-(%sp)                      | the id
+        bsr.w   cidx_of
+        addq.l  #4,%sp
+        jmp     LIST_SAME_RESUME
 
-list_owner:                                       | the id the open list is for
-        .byte   0
 
         | ------------------------------------------------------------------
-        | The knob-release test, for the two depth knobs.
+        | The knob-release test.
         |
-        | Reached by a jmp over `jsr param_container_index` in the page view key
+        | Reached by a jmp over the call to param_container_index in the page view key
         | handler's knob-event path, with the id at (%sp) and in d4. The result is
         | kept at %fp@(-20) and read only by the release, at 0x4003aa1e: a list
         | whose container index matches the released knob's is confirmed, any
-        | other is cancelled. The four settings share container index 0, so
-        | releasing DP1 or DP2 confirmed the DS list its own press had just
-        | cancelled, and the list came back up for a moment. The depths answer
-        | -1 here, which no list holds, so their release cancels as any other
-        | knob's does. In its own section: cave2 has no room left for it.
+        | other is cancelled. Our four knobs all have index -1, as DS1's and
+        | DS2's lists do, so cidx_of gives every one but the list's own -2:
+        | releasing DP1, DP2 or the other DS cancels as any other knob's does.
         | ------------------------------------------------------------------
         .equ    KNOB_CIDX_RESUME, 0x4003a5f8
         .text                     | elemod: was .section .kgate,"ax"
@@ -654,29 +667,19 @@ list_owner:                                       | the id the open list is for
 lfo_rnd_knob_cidx_gate:
 knob_cidx_gate:
         jsr     param_container_index             | displaced
-        moveq   #2,%d1                            | DP1
-        cmp.l   %d4,%d1
-        beq.s   1f
-        moveq   #4,%d1                            | DP2
-        cmp.l   %d4,%d1
-        bne.s   9f
-1:      moveq   #-1,%d0
-9:      jmp     KNOB_CIDX_RESUME
+        move.l  %d4,-(%sp)                        | the id
+        bsr.w   cidx_of
+        addq.l  #4,%sp
+        jmp     KNOB_CIDX_RESUME
 
         | ------------------------------------------------------------------
-        | The picker, creating a list: record whose it is, for list_same_gate.
-        | Reached by a jmp over `jsr param_container_index` at 0x40039d9a, with
-        | the id at (%sp).
+        | The list flag and the list's knob (elemod 1.5): core-ar2 0.17 takes
+        | the picker's list creation (0x40039d94), the turn's two flag reads
+        | (0x40039fbe, 0x4003a224) and the push's (0x4003a890), which 1.4 gated
+        | here. DS1 and DS2 get CORE_KNOB_LIST from their core_knob_flags
+        | entries (lfo_rnd_flags_ds1, _ds2, below), and the knob a list opened
+        | for is core's core_knob_list_id, which 1.4 kept as list_owner.
         | ------------------------------------------------------------------
-        .equ    LIST_NEW_RESUME, 0x40039da0
-        .align  2
-        .globl  lfo_rnd_list_new_gate
-lfo_rnd_list_new_gate:
-list_new_gate:
-        move.l  (%sp),%d1                         | the id
-        move.b  %d1,list_owner
-        jsr     param_container_index             | displaced
-        jmp     LIST_NEW_RESUME
         .text
         .endif
 
@@ -701,7 +704,7 @@ list_new_gate:
         | ------------------------------------------------------------------
         | trig_fire, once the event is valid.
         |
-        | Reached by a jmp over `movel %d5,%a4@(12); movel %d0,%a4@(24)`, after
+        | Reached by a jmp over the two stores into the event at +12 and +24, after
         | the event has been marked valid, so only trigs that play arrive here.
         | Everything the stub touches is saved; the frame is balanced here, so the
         | track argument is at TF_TRACK(%sp) on arrival.
@@ -737,7 +740,7 @@ trig_cfg_gate:
         | ------------------------------------------------------------------
         | The audio interrupt's LFO call, with the modifiers first.
         |
-        | Reached by a jmp over `jsr 0x4009e790`, with the LFO's argument at
+        | Reached by a jmp over the call to 0x4009e790, with the LFO's argument at
         | (%sp). Per voice track: on a note this block, draw both offsets from
         | cfg; then add the held offsets to their destinations, clamped to
         | 0..PARAM_MAX. Then call the LFO exactly as stock does.
@@ -874,10 +877,10 @@ lfo_rnd_page:                                     | core_pages: page 12
         .long   PAGE_RND
 page_rnd:                                         | {name, top row, bottom row}
         .long   str_page
-        .long   1, 3, 0, 0
-        .long   2, 4, 0, 0
+        .long   ID_FIRST, ID_FIRST+2, 0, 0
+        .long   ID_FIRST+1, ID_FIRST+3, 0, 0
 
-lfo_rnd_params:                                   | core_params: ids 1..4
+lfo_rnd_params:                                   | core_params: the four knob ids
         .long   ID_FIRST, ID_FIRST+3, lfo_rnd_get, lfo_rnd_delta, lfo_rnd_text
 
         | Destination list: the 8 machine parameters, then sample FIN and STA,
@@ -912,6 +915,28 @@ lfo_rnd_lock_dp2:
         .word   0, 15
         .long   str_r2dep, str_r2dep_l, str_cat
 
+        | core_knob_looks (core-ar2 0.13; elemod 1.4): {first, last, look, ui,
+        | min, max}. DS1 and DS2 draw as stock's LFO DST knob, which draws the
+        | destination's name (lfo_dst_knob_draw); DP1 and DP2 as the dial
+        | ids 1..4 had in 1.3, on 0..127 (8.8), as 1.3's record patches made it.
+        .globl  lfo_rnd_looks_ds1, lfo_rnd_looks_ds2, lfo_rnd_looks_dp1, lfo_rnd_looks_dp2
+lfo_rnd_looks_ds1:
+        .long   ID_FIRST, ID_FIRST, LOOK_DST, 0, 0, 0
+lfo_rnd_looks_ds2:
+        .long   ID_FIRST+2, ID_FIRST+2, LOOK_DST, 0, 0, 0
+lfo_rnd_looks_dp1:
+        .long   ID_FIRST+1, ID_FIRST+1, LOOK_DEP, 0, 0, 0x7f00
+lfo_rnd_looks_dp2:
+        .long   ID_FIRST+3, ID_FIRST+3, LOOK_DEP, 0, 0, 0x7f00
+
+        | core_knob_flags (core-ar2 0.17; elemod 1.5): {first, last, flags}.
+        | DS1 and DS2 open stock's destination list on a turn or a push.
+        .globl  lfo_rnd_flags_ds1, lfo_rnd_flags_ds2
+lfo_rnd_flags_ds1:
+        .long   ID_FIRST, ID_FIRST, 0x10000       | CORE_KNOB_LIST
+lfo_rnd_flags_ds2:
+        .long   ID_FIRST+2, ID_FIRST+2, 0x10000
+
         .if     P_PHASE >= 2
         .align  2
 rng_state:      .long   0x6c8e9cf5                | the draw itself is 0000-shared's
@@ -922,35 +947,17 @@ held:           .space  4*VOICE_TRACKS            | {dst, offset} bytes, x2 per 
 
 str_none:       .asciz  "--"
 str_cat:        .asciz  "RND"                     | elemod 1.3: the parameters' category
-        .globl  lfo_rnd_str_r1dst_l
-lfo_rnd_str_r1dst_l:
 str_r1dst_l:    .asciz  "Random 1 Dest"
-        .globl  lfo_rnd_str_r1dep_l
-lfo_rnd_str_r1dep_l:
 str_r1dep_l:    .asciz  "Random 1 Depth"
-        .globl  lfo_rnd_str_r2dst_l
-lfo_rnd_str_r2dst_l:
 str_r2dst_l:    .asciz  "Random 2 Dest"
-        .globl  lfo_rnd_str_r2dep_l
-lfo_rnd_str_r2dep_l:
 str_r2dep_l:    .asciz  "Random 2 Depth"
         | One label, two uses: the page's name and the four parameters' group name
         | are the same text, so page_rnd points at it too.
 str_page:
-        .globl  lfo_rnd_str_group
-lfo_rnd_str_group:
 str_group:      .asciz  "LFO RND"
-        .globl  lfo_rnd_str_r1dst
-lfo_rnd_str_r1dst:
 str_r1dst:      .asciz  "DS1"
-        .globl  lfo_rnd_str_r1dep
-lfo_rnd_str_r1dep:
 str_r1dep:      .asciz  "DP1"
-        .globl  lfo_rnd_str_r2dst
-lfo_rnd_str_r2dst:
 str_r2dst:      .asciz  "DS2"
-        .globl  lfo_rnd_str_r2dep
-lfo_rnd_str_r2dep:
 str_r2dep:      .asciz  "DP2"
 
         | elemod: 0000-shared's runtime, a private copy in this unit

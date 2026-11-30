@@ -35,10 +35,11 @@ What it does, mechanically:
   disassembling the stock image: a site in .text must start and end on
   instruction boundaries, found the same from every starting point tried.
 
-Only addresses, stock instruction bytes at the sites and the mod's own source
-are written - no other firmware bytes.
+Only addresses, the length and SHA-256 of the stock bytes at each site and the
+mod's own source are written - no firmware bytes.
 """
 import collections
+import hashlib
 import json
 import re
 import shutil
@@ -254,6 +255,7 @@ def main(src, mdir, new_id, stock_syx):
                 site["kind"] = "code"
             sites.append(site)
 
+    sites = [hashed(x) for x in sites]
     summary = " ".join(mod["mod"].get("summary", "").split())
     manifest = {
         "id": new_id, "version": "1.0", "title": mod["mod"]["title"], "category": "",
@@ -271,6 +273,18 @@ def main(src, mdir, new_id, stock_syx):
     mpath.write_text(json.dumps(manifest, indent=1) + "\n", newline="\n")
     print("%s: %d sites (%d detours, %d patches), %d globals, params %s, shared %s"
           % (new_id, len(sites), len(dets), len(pats), len(set(rename.values())), params or "-", needs_shared))
+
+
+def hashed(site):
+    """A site with its stock bytes given by length and SHA-256 only ("len" and
+    "stock_sha256", which elekloader checks against the user's stock file), so
+    that no firmware bytes are written into the repository."""
+    if "stock" not in site:
+        return site
+    old = bytes.fromhex(site["stock"])
+    out = {"addr": site["addr"], "len": len(old), "stock_sha256": hashlib.sha256(old).hexdigest()}
+    out.update((k, v) for k, v in site.items() if k not in ("addr", "stock"))
+    return out
 
 
 if __name__ == "__main__":

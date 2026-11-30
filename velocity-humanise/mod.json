@@ -14,19 +14,22 @@
  "sites": [
   {
    "addr": "0x4009afa0",
-   "stock": "202f003cd7ca",
+   "len": 6,
+   "stock_sha256": "b64dbe9d8c379576ddddf76e532de231f115f4bc084860e54e9eb90ed1c315c3",
    "op": "jmp",
    "target": "velocity_humanise_vel_humanise"
   },
   {
    "addr": "0x400a8f98",
-   "stock": "0c81000001d5",
+   "len": 6,
+   "stock_sha256": "862236a96b038c071ccd0cbfd1ae53c1ce5797704c3639171e51b6fd3e30394b",
    "op": "jmp",
    "target": "velocity_humanise_vel_label_gate"
   },
   {
    "addr": "0x400a87b6",
-   "stock": "4eb9400bfd20",
+   "len": 6,
+   "stock_sha256": "bd4767f35df9f3e383a90d0447c55d00d9f173b70f14730b72e55a19b6057280",
    "op": "keep2",
    "target": "velocity_humanise_vel_get_ui"
   }
@@ -52,19 +55,22 @@
    "sites": [
     {
      "addr": "0x4009b00c",
-     "stock": "202f003cd7ca",
+     "len": 6,
+     "stock_sha256": "b64dbe9d8c379576ddddf76e532de231f115f4bc084860e54e9eb90ed1c315c3",
      "op": "jmp",
      "target": "velocity_humanise_vel_humanise"
     },
     {
      "addr": "0x400a9004",
-     "stock": "0c81000001d5",
+     "len": 6,
+     "stock_sha256": "862236a96b038c071ccd0cbfd1ae53c1ce5797704c3639171e51b6fd3e30394b",
      "op": "jmp",
      "target": "velocity_humanise_vel_label_gate"
     },
     {
      "addr": "0x400a8822",
-     "stock": "4eb9400bfd8c",
+     "len": 6,
+     "stock_sha256": "df44ec860c8e6bdef0664d6da7fe62f3a7d4da0959bc5bed85d51a6da4d1e0cf",
      "op": "keep2",
      "target": "velocity_humanise_vel_get_ui"
     }

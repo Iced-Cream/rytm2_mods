@@ -11,8 +11,8 @@ share the scale. The value is the knob's: envelope depth and LFO modulation are 
 
 One site, the same as rytm-mods' detour: `param_value_text_invoke`, 0x400a8648, where
 param_value_text hands the value to the record's text formatter after stock's own validity
-check. The 8 stock bytes there (`lea %a2@(20),%a0; move.l %d3,%sp@(32)`) become
-`jmp filter_hz_gate` + `nop`. For parameter id 47 (FRQ) the gate writes the text itself and
+check. The 8 stock bytes there (two instructions: the formatter's address load and the buffer's
+store into the argument slot) become `jmp filter_hz_gate` + `nop`. For parameter id 47 (FRQ) the gate writes the text itself and
 returns through param_value_text's epilogue; for any other id it re-emits the two instructions
 and resumes at 0x400a8650. Nothing branches into 0x400a864c (rytm-mods registry).
 
