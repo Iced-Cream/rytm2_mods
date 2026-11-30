@@ -1,43 +1,155 @@
 # rytm2_mods
 
-[rytm-mods-src](https://github.com/Iced-Cream/rytm-mods-src)'s Analog Rytm MKII OS 1.73 mods, for OS 1.73 and 1.74
-(MrScruff, published with permission), ported one by one to the **elemod** format so they
-link with [elekloader](https://github.com/irpina/elekloader)'s `core-ar2` and with each other,
-instead of being patched into code caves at fixed addresses.
+[rytm-mods-src](https://github.com/Iced-Cream/rytm-mods-src)'s Analog Rytm MKII OS 1.73 mods
+(MrScruff, published with permission), ported one by one to the **elemod** format so they link with
+[elekloader](https://github.com/irpina/elekloader)'s `core-ar2` and with each other, instead of being
+patched into code caves at fixed addresses. Built for OS 1.74 (1.73 sources are the source of truth).
 
-From v1.2, euclid-accents, velocity-humanise and voice-dac keep their settings in core-ar2 0.3's
-mod storage and build for OS 1.74 only; lfo-rnd uses core-ar2's storage too. From v1.3, lfo-rnd
-1.2, voice-dac 1.3, euclid-accents 1.2 and velocity-humanise 1.2 reach the parameter pages through
-core-ar2 0.4's page tables, so they need core-ar2 0.4 (OS 1.74 only), and other mods with pages
-can link beside them. comp-preview 1.1 lists its preview through core 0.4's page-key lists for the
-same reason, so a mod can add a page behind COMP too. From v1.4, voice-dac 1.4 (MrScruff's
-rytm-mods-src 3a98e23: DAC FILTER's knobs follow TYP) needs core-ar2 0.6, whose page functions let
-a page's knobs follow the selected sound. From v1.5, lfo-rnd 1.3 and voice-dac 1.5 make their knobs
-core-ar2 parameters: each can be p-locked, scene-locked and reached over MIDI, and the depths and
-DAC FILTER's FRQ, RES, DEP, ATK and SUS are also LFO, velocity and aftertouch destinations.
-voice-dac 1.5 needs core-ar2 0.10 (its field inits and handle reads), lfo-rnd 1.3 core-ar2 0.9 or
-later. voice-dac also comes as 1.5-nodep (`voice-dac-nodep/`), the same without DEP, which takes 32
-sound bits in place of 39 so it links beside lfo-rnd in a build with LFO destinations. Settings
-saved by voice-dac 1.2-1.4 and lfo-rnd 1.1-1.2 load as the defaults: set them again after updating.
+**Contents:** [Mods](#mods) · [Install](#install) · [Known limits](#known-limits) · [Build](#build) ·
+[Core versions](#core-versions) · [Layout](#layout) · [Porting notes](#porting-notes) ·
+[Version history](#version-history) · [Status](#status) · [Licence](#licence)
 
-From v1.6, everything here links with core-ar2 0.22, the newest, and loads as a +Drive mod through
-drive-loader-ar2 0.12. lfo-rnd 1.5 (core-ar2 0.17) and voice-dac 1.6 (core-ar2 0.13) take the knob
-ids, looks and list flags core now owns, where lfo-rnd 1.3 and voice-dac 1.5 patched places newer
-cores hold. voice-dac 1.6.1 and scene-mutes take core's std1 events where rytm-mods hooks the same
-routine. ctrl-in-perf (rytm-mods-src 0017) and scene-mutes (0018) are new. Each mod names the
-earliest core-ar2 it works with in `"resources": {"core": ...}` (none: any); see Core versions below.
+No firmware is included: no OS files, sections, dumps or built `.syx`/`.elemod` files. The mods name
+firmware routines by address only (`include/ar2-1.73.inc`, `include/ar2-1.74.inc`), and their
+`mod.json` sites give the stock instructions they replace by length and SHA-256 only (`"len"`,
+`"stock_sha256"`), which elekloader checks against your own stock file, as core-ar2 does.
 
-From v1.7, voice-dac 1.7 (and 1.7-nodep) adds rytm-mods-src abc35f7's bus shaper: a SHAPER page on
-the FX track, behind DISTORTION while DAC SUM is on, shaping MAIN's sum of the voices and the delay
-and reverb returns. Its eight knobs are knob ids of the mod's own and its values eight kit fields
-(56 of the kit's 64 bits, no sound bits). Where rytm-mods could not lock them, here they are the FX
-track's parameters: p-locks with an FX trig held, scene locks, performance depths, and NRPNs and
-CCs on the FX channel. It still needs core-ar2 0.17.
+## Mods
 
-No firmware is included: no OS files, sections, dumps or built `.syx`/`.elemod` files. The
-mods name firmware routines by address only (`include/ar2-1.73.inc`, `include/ar2-1.74.inc`), and their `mod.json`
-sites give the stock instructions they replace by length and SHA-256 only (`"len"`, `"stock_sha256"`),
-which elekloader checks against your own stock file, as core-ar2 does.
+All thirteen are on core-ar2 0.22 (the newest) and load together as +Drive mods through
+drive-loader-ar2 0.12, with the one exception under [Known limits](#known-limits). Each has its own
+`README.md` in its folder.
+
+| mod | version | needs core-ar2 | what it does |
+|---|---|---|---|
+| `comp-preview` | 1.1 | 0.4 | scrolling gain-reduction trace as one more COMP page |
+| `ctrl-all` | 1.2 | any | TRK + knob turns every track |
+| `ctrl-in-perf` | 1.0 | any | CTRL IN drives a performance macro |
+| `env-reset-amp` | 1.0 | any | ENV RESET reaches AMP |
+| `euclid-accents` | 1.2 | 0.4 | Euclidean accents |
+| `filter-hz` | 1.0 | any | filter frequency shown in Hz |
+| `kit-ab` | 1.0 | any | kit A/B: edits against saved |
+| `lfo-rnd` | 1.5 | 0.17 | LFO RND page |
+| `main-rms` | 1.0 | any | main output level light |
+| `scene-mutes` | 1.0 | 0.17 | scenes that set the track mutes |
+| `slice-loop` | 1.0 | any | SLICE LOOP in the track menu |
+| `velocity-humanise` | 1.2 | 0.4 | random velocity per track |
+| `voice-dac` | 1.7 | 0.17 | DAC sum, voice filter (DAC FILTER), shaper, polarity, and a SHAPER bus page on the FX track |
+| `voice-dac-nodep` | 1.7-nodep | 0.17 | voice-dac without DEP (32 sound bits in place of 39) |
+
+"any" means core-ar2 0.1 or later. Details of how the floors were found are under
+[Core versions](#core-versions).
+
+## Install
+
+1. Build the `.elemod` files and core-ar2 0.22 with your own stock OS file (see [Build](#build)).
+2. **As +Drive mods:** flash core-ar2 0.22 with drive-loader-ar2 0.12 (and nothing else, or any of
+   these mods). Copy the `.elemod` files into the +Drive's `/mods` folder (`elekloader mods put`, or
+   the MODS page) and tick them on the MODS page. `python3 -m elekloader.drive check BUILD.syx FILES...`
+   says beforehand whether they load.
+3. **Or flashed in:** link the mods you want into one `.syx` with `elekloader.patch` (the Build
+   section has the commands), then flash it. Keep `rytm-mods.lock.json` and pass it again for every
+   later build.
+
+You need your own copy of Elektron's stock Analog Rytm MKII OS 1.74 `.syx`. It is never part of this
+repository or anything built from it. Keep your built `.syx` and the `out/` folders out of git and out
+of any upload.
+
+Settings saved by voice-dac 1.2 to 1.4 and lfo-rnd 1.1 to 1.2 load as the defaults: set them again after
+updating.
+
+## Known limits
+
+- **voice-dac with DEP and lfo-rnd cannot be loaded together.** voice-dac 1.7 with DEP (39 sound bits),
+  lfo-rnd 1.5 (16) and core's LFO destination field (7) need 62 of the 56 bits a sound has, so
+  `elekloader.patch` and the +Drive loader refuse it. Use `voice-dac-nodep` beside lfo-rnd, or
+  `voice-dac` (with DEP) in a build without lfo-rnd.
+- OS 1.74 only for the mods that keep settings in core-ar2's mod storage or use its page tables
+  (euclid-accents, velocity-humanise, lfo-rnd, voice-dac, comp-preview).
+- A step-1 p-lock made while stopped plays from the second loop (a core limit; seen with lfo-rnd and
+  voice-dac).
+- Not yet run on a unit: ctrl-in-perf 1.0, scene-mutes 1.0, lfo-rnd 1.5, voice-dac 1.7 and 1.6.1. See
+  [Status](#status).
+- rytm-mods' diagnostic builds (its non-default params and the claims they gate) are not ported.
+
+## Build
+
+You need:
+
+- an [elekloader](https://github.com/irpina/elekloader) checkout at `main` with core-ar2 0.22
+  (irpina/elekloader#430) and the Python 3 it asks for (v1.5 builds with core-ar2 0.10, from
+  irpina/elekloader#255 on; v1.4 with core-ar2 0.6, from irpina/elekloader#179 on; v1.3 with
+  core-ar2 0.4 or 0.5, from irpina/elekloader#155 on);
+- ColdFire binutils on `PATH` (`m68k-linux-gnu-as` and `-ld`; on Debian or Ubuntu,
+  `apt install binutils-m68k-linux-gnu`);
+- your own copy of Elektron's stock Analog Rytm MKII OS 1.74 `.syx`. It is never part of this
+  repository or of anything built from it. (For OS 1.73, see the v1.0 note under
+  [Version history](#version-history).)
+
+```bash
+EL=path/to/elekloader                        # the elekloader checkout
+R2=path/to/rytm2_mods                        # this repository
+STOCK=path/to/Analog-Rytm_MKII_OS1.74.syx    # your stock OS file
+OS=-os1.74
+cd "$EL"
+python3 -m elekloader.sdk.build mods/core-ar2 --stock "$STOCK"
+MODS="filter-hz ctrl-all env-reset-amp slice-loop euclid-accents velocity-humanise lfo-rnd
+      comp-preview main-rms kit-ab voice-dac-nodep ctrl-in-perf scene-mutes"
+ARGS=""
+for m in $MODS; do
+  python3 -m elekloader.sdk.build "$R2/$m" --stock "$STOCK"
+  ID=$(python3 -c "import json; print(json.load(open('$R2/$m/mod.json'))['id'])")
+  V=$(python3 -c "import json; print(json.load(open('$R2/$m/mod.json'))['version'])")
+  ARGS="$ARGS --mod $R2/$m/out/$ID-$V$OS.elemod"
+done
+python3 -m elekloader.patch --stock "$STOCK" --mod mods/core-ar2/out/core-0.22.elemod $ARGS \
+    --out rytm-mods.syx --version R2AL --lockfile rytm-mods.lock.json
+```
+
+Leave out any mod you don't want from `MODS`. With all thirteen, voice-dac must be
+`voice-dac-nodep`: voice-dac 1.7 with DEP (39 sound bits), lfo-rnd 1.5 (16) and core's LFO destination
+field (7) need 62 of the 56 bits a sound has, so `elekloader.patch` refuses it. Use `voice-dac` (with DEP)
+in a build without lfo-rnd. Keep `rytm-mods.lock.json` and pass it again
+for every later build: it says where each mod's settings live in your projects, kits and
+sounds, so a build that adds or drops a mod still reads them. (A lost lockfile can be taken back
+out of the last build with `--lockfile-from rytm-mods.syx`.) `elekloader.patch`
+checks that the selected mods combine before it writes anything. `--version` is the
+four characters the unit shows as its OS version. The result is your own firmware file:
+keep it, and the `out/` build folders, out of git and out of any upload.
+
+To load them from +Drive instead of flashing them in, see [Install](#install). All thirteen load together
+on core 0.22 (with `voice-dac` in place of `voice-dac-nodep`, lfo-rnd is refused for the same 56 sound bits).
+
+## Core versions
+
+Each mod's `"resources": {"core": ...}` is the earliest core-ar2 it links and works with. elekloader
+takes the newest core it has that is at least that, and the +Drive loader refuses a mod only when the
+flashed core is older (drive-loader-ar2 itself needs core-ar2 0.18, so on a +Drive build any floor up
+to 0.18 is met).
+
+How the floors were found: core-ar2 0.1 to 0.22 were each built from the elekloader commit that made
+that version, and every mod here (built for OS 1.74, its own `"core"` taken out) was linked alone
+against each with `elekloader.patch`. Where one of a mod's hooks has a matching std1 event (core-ar2
+0.17), the mod takes the event in place of its own site, so its floor is 0.17; otherwise its floor
+is the first core it links with. Each mod was then linked, with its floor in place, against its floor
+(linked), the core before it (refused) and 0.22 (linked), and all of them load together with
+drive-loader-ar2 0.12 on core-ar2 0.22.
+
+| mod | needs core-ar2 | why |
+|---|---|---|
+| ctrl-all, ctrl-in-perf, env-reset-amp, filter-hz, kit-ab, main-rms, slice-loop | any (0.1) | only sites of their own and core's hook bus; no std1 event matches their hooks |
+| comp-preview | 0.4 | core's view pages (`core_view_pages`) |
+| euclid-accents, velocity-humanise | 0.4 | core's parameters (`core_params`) |
+| lfo-rnd 1.5 | 0.17 | core's knob flags (`core_knob_flags`) |
+| scene-mutes | 0.17 | std1 `ev_mute`, at the entry of track_mute_set that rytm-mods detours |
+| voice-dac 1.7, voice-dac 1.7-nodep | 0.17 | std1 `ev_tick` (the idle routine its HPF refresh hooked) and `ev_project`; also core's knob looks (0.13) and the SHAPER's lockable kit fields, the FX track's parameters (0.9) |
+
+No std1 event matches the other hooks: ctrl-all's knob handler needs the out flag and the FUNC and
+track state that `ev_param_turn` does not carry; the audio hooks of comp-preview, main-rms,
+ctrl-in-perf, lfo-rnd and voice-dac sit inside the audio interrupt, not where `ev_render_in` or
+`ev_render_out` run; euclid-accents, velocity-humanise and env-reset-amp change the trig or voice
+command, which `ev_voice_start` only observes; filter-hz, kit-ab, slice-loop and the view and draw
+hooks have no event.
 
 ## Layout
 
@@ -52,7 +164,9 @@ which elekloader checks against your own stock file, as core-ar2 does.
 | `tools/port_os.py` | makes every mod's OS 1.74 port from its 1.73 one: `include/ar2-1.74.inc`, `<mod>/os1.74/`, and the `"1.74"` entry of `mod.json`'s `ports` |
 | `tools/verify_port.py` | checks a port against rytm-mods' own build, label by label (re-assembles the original, then compares disassembly with every address named) |
 
-## How a rytm-mods mod becomes an elemod mod
+## Porting notes
+
+### How a rytm-mods mod becomes an elemod mod
 
 | rytm-mods | here |
 |---|---|
@@ -90,7 +204,7 @@ Mods that hook deeper in those routines keep their own sites: ctrl-all in param_
 consecutive instructions at each entry, each rejoining at the next mod's jmp, as in rytm-mods,
 which left no room for a fifth mod with pages.
 
-## OS 1.74
+### OS 1.74
 
 Elektron's 1.74 changes only the main OS, and that is 1.73's with code added in two places
 (Outbox 8's main-output routing): the code after 0x4005702a sits 0x6c further on, after
@@ -112,88 +226,34 @@ whose 1.74 address differs, left unmoved, is a port error: the include once kept
 addresses tagged `const` (ctrl-all's set checks) at their 1.73 values, which made TRK + turn
 reach only the selected track on 1.74.
 
-## Build
+## Version history
 
-You need:
+Which release introduced what (the mods' own `README.md` files have the detail).
 
-- an [elekloader](https://github.com/irpina/elekloader) checkout at `main` with core-ar2 0.22
-  (irpina/elekloader#430) and the Python 3 it asks for (v1.5 builds with core-ar2 0.10, from
-  irpina/elekloader#255 on; v1.4 with core-ar2 0.6, from irpina/elekloader#179 on; v1.3 with
-  core-ar2 0.4 or 0.5, from irpina/elekloader#155 on);
-- ColdFire binutils on `PATH` (`m68k-linux-gnu-as` and `-ld`; on Debian or Ubuntu,
-  `apt install binutils-m68k-linux-gnu`);
-- your own copy of Elektron's stock Analog Rytm MKII OS 1.74 `.syx`. It is never part
-  of this repository or of anything built from it. (On OS 1.73, v1.0 still has all eleven mods;
-  its own README says which elekloader it builds with. v1.2's lfo-rnd, voice-dac, euclid-accents,
-  velocity-humanise and comp-preview do not link with core 0.4, so v1.3's are needed for it.)
-
-```bash
-EL=path/to/elekloader                        # the elekloader checkout
-R2=path/to/rytm2_mods                        # this repository
-STOCK=path/to/Analog-Rytm_MKII_OS1.74.syx    # your stock OS file
-OS=-os1.74
-cd "$EL"
-python3 -m elekloader.sdk.build mods/core-ar2 --stock "$STOCK"
-MODS="filter-hz ctrl-all env-reset-amp slice-loop euclid-accents velocity-humanise lfo-rnd
-      comp-preview main-rms kit-ab voice-dac-nodep ctrl-in-perf scene-mutes"
-ARGS=""
-for m in $MODS; do
-  python3 -m elekloader.sdk.build "$R2/$m" --stock "$STOCK"
-  ID=$(python3 -c "import json; print(json.load(open('$R2/$m/mod.json'))['id'])")
-  V=$(python3 -c "import json; print(json.load(open('$R2/$m/mod.json'))['version'])")
-  ARGS="$ARGS --mod $R2/$m/out/$ID-$V$OS.elemod"
-done
-python3 -m elekloader.patch --stock "$STOCK" --mod mods/core-ar2/out/core-0.22.elemod $ARGS \
-    --out rytm-mods.syx --version R2AL --lockfile rytm-mods.lock.json
-```
-
-Leave out any mod you don't want from `MODS`. With all thirteen, voice-dac must be
-`voice-dac-nodep`: voice-dac 1.7 with DEP (39 sound bits), lfo-rnd 1.5 (16) and core's LFO destination
-field (7) need 62 of the 56 bits a sound has, so `elekloader.patch` refuses it. Use `voice-dac` (with DEP)
-in a build without lfo-rnd. Keep `rytm-mods.lock.json` and pass it again
-for every later build: it says where each mod's settings live in your projects, kits and
-sounds, so a build that adds or drops a mod still reads them. (A lost lockfile can be taken back
-out of the last build with `--lockfile-from rytm-mods.syx`.) `elekloader.patch`
-checks that the selected mods combine before it writes anything. `--version` is the
-four characters the unit shows as its OS version. The result is your own firmware file:
-keep it, and the `out/` build folders, out of git and out of any upload.
-
-As +Drive mods: flash core-ar2 0.22 with drive-loader-ar2 0.12 (and nothing else, or any of these
-mods), copy the `.elemod` files built above into the +Drive's `/mods` folder (`elekloader mods put`,
-or the MODS page), and tick them on the MODS page. `python3 -m elekloader.drive check BUILD.syx
-FILES...` says beforehand whether they load: all thirteen above do, together, on core 0.22 (with
-voice-dac in place of voice-dac-nodep, lfo-rnd is refused for the same 56 sound bits).
-
-## Core versions
-
-Each mod's `"resources": {"core": ...}` is the earliest core-ar2 it links and works with. elekloader
-takes the newest core it has that is at least that, and the +Drive loader refuses a mod only when the
-flashed core is older (drive-loader-ar2 itself needs core-ar2 0.18, so on a +Drive build any floor up
-to 0.18 is met).
-
-How the floors were found: core-ar2 0.1 to 0.22 were each built from the elekloader commit that made
-that version, and every mod here (built for OS 1.74, its own `"core"` taken out) was linked alone
-against each with `elekloader.patch`. Where one of a mod's hooks has a matching std1 event (core-ar2
-0.17), the mod takes the event in place of its own site, so its floor is 0.17; otherwise its floor
-is the first core it links with. Each mod was then linked, with its floor in place, against its floor
-(linked), the core before it (refused) and 0.22 (linked), and all of them load together with
-drive-loader-ar2 0.12 on core-ar2 0.22.
-
-| mod | needs core-ar2 | why |
-|---|---|---|
-| ctrl-all, ctrl-in-perf, env-reset-amp, filter-hz, kit-ab, main-rms, slice-loop | any (0.1) | only sites of their own and core's hook bus; no std1 event matches their hooks |
-| comp-preview | 0.4 | core's view pages (`core_view_pages`) |
-| euclid-accents, velocity-humanise | 0.4 | core's parameters (`core_params`) |
-| lfo-rnd 1.5 | 0.17 | core's knob flags (`core_knob_flags`) |
-| scene-mutes | 0.17 | std1 `ev_mute`, at the entry of track_mute_set that rytm-mods detours |
-| voice-dac 1.7, voice-dac 1.7-nodep | 0.17 | std1 `ev_tick` (the idle routine its HPF refresh hooked) and `ev_project`; also core's knob looks (0.13) and the SHAPER's lockable kit fields, the FX track's parameters (0.9) |
-
-No std1 event matches the other hooks: ctrl-all's knob handler needs the out flag and the FUNC and
-track state that `ev_param_turn` does not carry; the audio hooks of comp-preview, main-rms,
-ctrl-in-perf, lfo-rnd and voice-dac sit inside the audio interrupt, not where `ev_render_in` or
-`ev_render_out` run; euclid-accents, velocity-humanise and env-reset-amp change the trig or voice
-command, which `ev_voice_start` only observes; filter-hz, kit-ab, slice-loop and the view and draw
-hooks have no event.
+- **v1.2** euclid-accents, velocity-humanise and voice-dac keep their settings in core-ar2 0.3's mod
+  storage and build for OS 1.74 only; lfo-rnd uses core-ar2's storage too.
+- **v1.3** lfo-rnd 1.2, voice-dac 1.3, euclid-accents 1.2 and velocity-humanise 1.2 reach the parameter
+  pages through core-ar2 0.4's page tables (core-ar2 0.4, OS 1.74 only), so other mods with pages can
+  link beside them. comp-preview 1.1 lists its preview through core 0.4's page-key lists, so a mod can add
+  a page behind COMP too.
+- **v1.4** voice-dac 1.4 (rytm-mods-src 3a98e23: DAC FILTER's knobs follow TYP) needs core-ar2 0.6, whose
+  page functions let a page's knobs follow the selected sound.
+- **v1.5** lfo-rnd 1.3 and voice-dac 1.5 make their knobs core-ar2 parameters: each can be p-locked,
+  scene-locked and reached over MIDI, and the depths and DAC FILTER's FRQ, RES, DEP, ATK and SUS are also
+  LFO, velocity and aftertouch destinations. voice-dac 1.5 needs core-ar2 0.10, lfo-rnd 1.3 core-ar2 0.9.
+  voice-dac 1.5-nodep (no DEP) links beside lfo-rnd in a build with LFO destinations.
+- **v1.6** everything links with core-ar2 0.22 and loads as a +Drive mod through drive-loader-ar2 0.12.
+  lfo-rnd 1.5 (core 0.17) and voice-dac 1.6 (core 0.13) take the knob ids, looks and list flags core now
+  owns. voice-dac 1.6.1 and scene-mutes take core's std1 events where rytm-mods hooks the same routine.
+  ctrl-in-perf (rytm-mods-src 0017) and scene-mutes (0018) are new.
+- **v1.7** voice-dac 1.7 (and 1.7-nodep) adds rytm-mods-src abc35f7's bus shaper: a SHAPER page on the FX
+  track, behind DISTORTION while DAC SUM is on, shaping MAIN's sum of the voices and the delay and reverb
+  returns. Its eight knobs are knob ids of the mod's own and its values eight kit fields (56 of the kit's
+  64 bits, no sound bits). They are the FX track's parameters: p-locks with an FX trig held, scene locks,
+  performance depths, and NRPNs and CCs on the FX channel. It needs core-ar2 0.17.
+- **v1.0** is the OS 1.73 release with all eleven mods then ported; its own README says which elekloader
+  it builds with. v1.2's lfo-rnd, voice-dac, euclid-accents, velocity-humanise and comp-preview do not
+  link with core 0.4, so v1.3's are needed for it.
 
 ## Status
 
@@ -224,5 +284,5 @@ diagnostic builds (its non-default params and the claims they gate) are not port
 
 ## Licence
 
-GPL-2.0, as rytm-mods-src (`LICENSE`). The mods are MrScruff's work; the elemod ports keep his
-code and note every change.
+GPL-2.0, as rytm-mods-src (`LICENSE`). The mods are MrScruff's work; the elemod ports keep his code and
+note every change.
