@@ -35,7 +35,7 @@ drive-loader-ar2 0.12, with the one exception under [Known limits](#known-limits
 | `slice-loop` | 1.0 | any | SLICE LOOP in the track menu |
 | `velocity-humanise` | 1.2 | 0.4 | random velocity per track |
 | `voice-dac` | 1.7 | 0.17 | DAC sum, voice filter (DAC FILTER), shaper, polarity, and a SHAPER bus page on the FX track |
-| `voice-dac-nodep` | 1.7-nodep | 0.17 | voice-dac without DEP (32 sound bits in place of 39) |
+| `voice-dac-nd` | 1.7 | 0.17 | voice-dac without DEP (32 sound bits in place of 39); was `voice-dac-nodep`, id `voice-dac` |
 
 "any" means core-ar2 0.1 or later. Details of how the floors were found are under
 [Core versions](#core-versions).
@@ -58,18 +58,34 @@ of any upload.
 Settings saved by voice-dac 1.2 to 1.4 and lfo-rnd 1.1 to 1.2 load as the defaults: set them again after
 updating.
 
+**voice-dac-nd was `voice-dac-nodep` (mod id `voice-dac`) before release v1.6.** Its id is now its own,
+so elekloader takes it for a new mod. If your builds used `voice-dac-nodep`, rename it in your lockfile
+before the next build:
+
+```bash
+python3 -I tools/lock_rename_mod.py rytm-mods.lock.json voice-dac voice-dac-nd
+```
+
+That keeps its settings, lock codes, CCs and knob ids, and the layout ID. Without it, the build drops the
+old fields and places voice-dac-nd's again, and with all thirteen mods that repacks the sound and kit
+storage, so every mod's sound and kit settings in older projects load at defaults. (A lockfile taken out
+of an older `.syx` with `--lockfile-from` needs the same rename.) Don't rename a lockfile whose builds
+used voice-dac with DEP: that mod is still `voice-dac`. On +Drive, delete the old
+`voice-dac-1.7-nodep-os1.74.elemod` from `/mods` (the loader refuses the two together) and set
+voice-dac-nd's DAC FILTER, DAC SUM and SHAPER again: its fields start at defaults.
+
 ## Known limits
 
 - **voice-dac with DEP and lfo-rnd cannot be loaded together.** voice-dac 1.7 with DEP (39 sound bits),
   lfo-rnd 1.5 (16) and core's LFO destination field (7) need 62 of the 56 bits a sound has, so
-  `elekloader.patch` and the +Drive loader refuse it. Use `voice-dac-nodep` beside lfo-rnd, or
+  `elekloader.patch` and the +Drive loader refuse it. Use `voice-dac-nd` beside lfo-rnd, or
   `voice-dac` (with DEP) in a build without lfo-rnd.
 - OS 1.74 only for the mods that keep settings in core-ar2's mod storage or use its page tables
   (euclid-accents, velocity-humanise, lfo-rnd, voice-dac, comp-preview).
 - A step-1 p-lock made while stopped plays from the second loop (a core limit; seen with lfo-rnd and
   voice-dac).
 - Not run on a unit: the full thirteen-mod build (flashed or from +Drive), any of these mods loaded from
-  +Drive, voice-dac 1.7-nodep and 1.6.1 with DEP, a real CV on CTRL IN with core 0.22, NRPN on voice-dac's
+  +Drive, voice-dac-nd 1.7 (1.7-nodep) and 1.6.1 with DEP, a real CV on CTRL IN with core 0.22, NRPN on voice-dac's
   shaper knobs and the shaper over a power cycle. See [Status](#status).
 - rytm-mods' diagnostic builds (its non-default params and the claims they gate) are not ported.
 
@@ -94,7 +110,7 @@ OS=-os1.74
 cd "$EL"
 python3 -m elekloader.sdk.build mods/core-ar2 --stock "$STOCK"
 MODS="filter-hz ctrl-all env-reset-amp slice-loop euclid-accents velocity-humanise lfo-rnd
-      comp-preview main-rms kit-ab voice-dac-nodep ctrl-in-perf scene-mutes"
+      comp-preview main-rms kit-ab voice-dac-nd ctrl-in-perf scene-mutes"
 ARGS=""
 for m in $MODS; do
   python3 -m elekloader.sdk.build "$R2/$m" --stock "$STOCK"
@@ -107,7 +123,7 @@ python3 -m elekloader.patch --stock "$STOCK" --mod mods/core-ar2/out/core-0.22.e
 ```
 
 Leave out any mod you don't want from `MODS`. With all thirteen, voice-dac must be
-`voice-dac-nodep`: voice-dac 1.7 with DEP (39 sound bits), lfo-rnd 1.5 (16) and core's LFO destination
+`voice-dac-nd`: voice-dac 1.7 with DEP (39 sound bits), lfo-rnd 1.5 (16) and core's LFO destination
 field (7) need 62 of the 56 bits a sound has, so `elekloader.patch` refuses it. Use `voice-dac` (with DEP)
 in a build without lfo-rnd. Keep `rytm-mods.lock.json` and pass it again
 for every later build: it says where each mod's settings live in your projects, kits and
@@ -118,7 +134,7 @@ four characters the unit shows as its OS version. The result is your own firmwar
 keep it, and the `out/` build folders, out of git and out of any upload.
 
 To load them from +Drive instead of flashing them in, see [Install](#install). All thirteen load together
-on core 0.22 (with `voice-dac` in place of `voice-dac-nodep`, lfo-rnd is refused for the same 56 sound bits).
+on core 0.22 (with `voice-dac` in place of `voice-dac-nd`, lfo-rnd is refused for the same 56 sound bits).
 
 ## Core versions
 
@@ -142,7 +158,7 @@ drive-loader-ar2 0.12 on core-ar2 0.22.
 | euclid-accents, velocity-humanise | 0.4 | core's parameters (`core_params`) |
 | lfo-rnd 1.5 | 0.17 | core's knob flags (`core_knob_flags`) |
 | scene-mutes | 0.17 | std1 `ev_mute`, at the entry of track_mute_set that rytm-mods detours |
-| voice-dac 1.7, voice-dac 1.7-nodep | 0.17 | std1 `ev_tick` (the idle routine its HPF refresh hooked) and `ev_project`; also core's knob looks (0.13) and the SHAPER's lockable kit fields, the FX track's parameters (0.9) |
+| voice-dac 1.7, voice-dac-nd 1.7 | 0.17 | std1 `ev_tick` (the idle routine its HPF refresh hooked) and `ev_project`; also core's knob looks (0.13) and the SHAPER's lockable kit fields, the FX track's parameters (0.9) |
 
 No std1 event matches the other hooks: ctrl-all's knob handler needs the out flag and the FUNC and
 track state that `ev_param_turn` does not carry; the audio hooks of comp-preview, main-rms,
@@ -254,6 +270,9 @@ Which release introduced what (the mods' own `README.md` files have the detail).
 - **v1.0** is the OS 1.73 release with all eleven mods then ported; its own README says which elekloader
   it builds with. v1.2's lfo-rnd, voice-dac, euclid-accents, velocity-humanise and comp-preview do not
   link with core 0.4, so v1.3's are needed for it.
+- **voice-dac-nd** (release v1.6): the no-DEP voice-dac, `voice-dac-nodep/` with mod id `voice-dac` and
+  version 1.7-nodep until then, is `voice-dac-nd/`, mod id `voice-dac-nd`, version 1.7. The code is the
+  same. See [Install](#install) for the lockfile rename that keeps its settings.
 
 ## Status
 
@@ -270,7 +289,7 @@ Which release introduced what (the mods' own `README.md` files have the detail).
 | 0006-comp-preview | `comp-preview/` | hardware-verified | 1.1, its preview in core-ar2 0.4's COMP list: **confirmed on a unit** on OS 1.74, also beside duck; 1.0 matches label by label, **confirmed on a unit** |
 | 0009-main-rms | `main-rms/` | built (MANUAL: display checked on the device) | matches label by label; **confirmed on a unit** |
 | 0010-kit-ab | `kit-ab/` | hardware-verified | matches label by label; **confirmed on a unit** |
-| 0013-voice-dac | `voice-dac/` | hardware-verified | default build only (no timing, prof, burn or dbg); 1.7 and 1.7-nodep, abc35f7's bus shaper (the FX track's SHAPER page, its knobs FX-lockable): links with core 0.17 to 0.22 and loads from +Drive on drive-loader 0.12 with core 0.22; in the emulator the page shows with DAC SUM on, a MIX p-lock on an FX trig draws as a lock and runs the shaper on its steps in playback, and reading the locked values costs about 370 instructions a block; 1.7 **confirmed on a unit** on OS 1.74 with core 0.22 (2026-11-29: the SHAPER page and its eight knobs, CCs, kept through save and reload, a MIX p-lock, a scene lock and a performance depth, and a listening check by ear; not NRPN, not over a power cycle, not from +Drive); 1.6.1 (nodep) and 1.6.1-nodep, the HPF refresh and project hook on core-ar2 0.17's std1 events: links with core 0.17 to 0.22, **confirmed on a unit** on OS 1.74 with core 0.22 (2026-11-30: DAC FILTER reaches the audio interrupt on the idle tick and after a project load, kept through save and load); 1.6 and 1.6-nodep, POL on the mod's own knob id (core-ar2 0.13): linked with core 0.13 to 0.22; 1.5-nodep on core-ar2 0.10, its knobs core parameters: **confirmed on a unit** on OS 1.74 (CCs, velocity and aftertouch routes, scene lock, LFO on DAC FRQ with a smooth slow sweep, kept over kit save and power cycles; a step-1 p-lock made while stopped plays from the second loop, a core limit); 1.5 with DEP: **confirmed on a unit** on OS 1.74 (defaults, DEP knob, CC and popups, LP1/HP1 shelves, LFO on DAC DEP); 1.1, MrScruff's update (76ae299): matches label by label but for three names where sections meet; 1.4 (3a98e23, knobs follow TYP) on core-ar2 0.6: **confirmed on a unit** on OS 1.74; 1.3 on core-ar2 0.4's pages and 1.2, settings in core-ar2 0.3's storage: **confirmed on a unit** on OS 1.74; 1.0 **confirmed on a unit** |
+| 0013-voice-dac | `voice-dac/`, `voice-dac-nd/` | hardware-verified | default build only (no timing, prof, burn or dbg); 1.7 and 1.7-nodep, abc35f7's bus shaper (the FX track's SHAPER page, its knobs FX-lockable): links with core 0.17 to 0.22 and loads from +Drive on drive-loader 0.12 with core 0.22; in the emulator the page shows with DAC SUM on, a MIX p-lock on an FX trig draws as a lock and runs the shaper on its steps in playback, and reading the locked values costs about 370 instructions a block; 1.7 **confirmed on a unit** on OS 1.74 with core 0.22 (2026-11-29: the SHAPER page and its eight knobs, CCs, kept through save and reload, a MIX p-lock, a scene lock and a performance depth, and a listening check by ear; not NRPN, not over a power cycle, not from +Drive); 1.6.1 (nodep) and 1.6.1-nodep, the HPF refresh and project hook on core-ar2 0.17's std1 events: links with core 0.17 to 0.22, **confirmed on a unit** on OS 1.74 with core 0.22 (2026-11-30: DAC FILTER reaches the audio interrupt on the idle tick and after a project load, kept through save and load); 1.6 and 1.6-nodep, POL on the mod's own knob id (core-ar2 0.13): linked with core 0.13 to 0.22; 1.5-nodep on core-ar2 0.10, its knobs core parameters: **confirmed on a unit** on OS 1.74 (CCs, velocity and aftertouch routes, scene lock, LFO on DAC FRQ with a smooth slow sweep, kept over kit save and power cycles; a step-1 p-lock made while stopped plays from the second loop, a core limit); 1.5 with DEP: **confirmed on a unit** on OS 1.74 (defaults, DEP knob, CC and popups, LP1/HP1 shelves, LFO on DAC DEP); 1.1, MrScruff's update (76ae299): matches label by label but for three names where sections meet; 1.4 (3a98e23, knobs follow TYP) on core-ar2 0.6: **confirmed on a unit** on OS 1.74; 1.3 on core-ar2 0.4's pages and 1.2, settings in core-ar2 0.3's storage: **confirmed on a unit** on OS 1.74; 1.0 **confirmed on a unit** |
 | 0017-ctrl-in-perf | `ctrl-in-perf/` | built | 1.0: code unchanged; links with core-ar2 0.1 to 0.22; **confirmed on a unit** on OS 1.74 with core 0.22 (2026-11-29: PERF DEST steps OFF to PF12, hidden in OFF mode, PF1 kept over a power cycle); a real CV on CTRL IN not checked with core 0.22 |
 | 0018-scene-mutes | `scene-mutes/` | built | 1.0: takes core-ar2 0.17's ev_mute where rytm-mods detours track_mute_set (needs core 0.17); **confirmed on a unit** on OS 1.74 with core 0.22 (2026-11-29: a scene mask on BD and SD silences them while engaged; a CH mute made by hand stays after disengaging); CLEAR ALL, CC and NRPN engage and kit change not checked with core 0.22 |
 
