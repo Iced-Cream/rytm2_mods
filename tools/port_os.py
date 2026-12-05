@@ -310,7 +310,7 @@ def main(stock173, stock174):
         srcs = []
         for s in mod['sources']:
             p = mdir / s
-            if s.startswith('../'):         # another mod's source (voice-dac-nodep): use its port
+            if s.startswith('../'):         # another mod's source (voice-dac-nd): use its port
                 srcs.append(str(Path(s).parent / 'os1.74' / p.name))
                 continue
             writes[mdir / 'os1.74' / p.name] = port_source(p.read_text(), M, errors, '%s/%s' % (mdir.name, s))

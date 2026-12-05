@@ -136,11 +136,13 @@ aftertouch destinations, smoothed as stock's knobs; TYP and POL step. Core 0.10'
 - **Settings saved by 1.2-1.4** (the fields `vd_flt` and `vd_shp`) load as the defaults: set
   DAC FILTER again on those sounds. DAC SUM (`vd_dac`) is unchanged and keeps its value.
 
-`voice-dac-nodep/` builds 1.5-nodep from the same source with `P_DEP 0`: no DEP knob (its slot
+`voice-dac-nd/` (`voice-dac-nodep/`, mod id `voice-dac`, until rytm2_mods v1.6; mod id `voice-dac-nd`
+since) builds the no-DEP variant (1.5-nodep to 1.7-nodep, then voice-dac-nd 1.7) from the same source with `P_DEP 0`: no DEP knob (its slot
 empty, the filter always FULL) and no `vd_dep` field, so it takes 32 sound bits in place of 39.
 A build with LFO destinations leaves mods 49 sound bits, so voice-dac 1.5 (39) and lfo-rnd 1.3
-(16) cannot share one; 1.5-nodep and lfo-rnd can. The other fields keep their names, so a sound
-moves between the two with its settings, DEP aside.
+(16) cannot share one; 1.5-nodep and lfo-rnd can. The other fields keep their names. While both
+had the id `voice-dac`, a sound moved between the two with its settings, DEP aside; since voice-dac-nd has
+its own id, its settings are its own.
 
 ### 1.4: DAC FILTER's knobs follow TYP (rytm-mods-src 3a98e23)
 
@@ -367,7 +369,7 @@ in `mod.json`. The DSP is rytm-mods'; the port changes where it lives:
   work runs in the interrupt. A lock takes effect within a tick.
 
 Needs core-ar2 0.17 (`"resources": {"core": "0.17"}`), as 1.6.1. Links with core-ar2 0.17 to 0.22
-(each core built from its elekloader commit; 0.16 is refused). 1.7 and 1.7-nodep load as +Drive
+(each core built from its elekloader commit; 0.16 is refused). 1.7 and 1.7-nodep (voice-dac-nd 1.7) load as +Drive
 mods with drive-loader-ar2 0.12 on core-ar2 0.22, alone and with the other twelve.
 
 - rytm-emu (analog-emu 2ac0f1f), OS 1.74, core 0.22, 2026-11-29: the SHAPER page shows on the FX
