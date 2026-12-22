@@ -26,7 +26,7 @@
         |
         | word_of packs the four fields and set_field writes all four back, so
         | the page code is unchanged. At a note's start the audio interrupt
-        | takes each setting as core plays it (core_param_int: the sound's
+        | takes each setting as core plays it (core_param_values: the sound's
         | value, or the trig's p-lock, the scene's lock, plus the performances,
         | the LFO and the velocity and aftertouch routes), so the settings can
         | be p-locked, scene-locked, reached over MIDI and modulated (elemod
@@ -65,7 +65,7 @@
         .equ    VT_CONFIG_CHANGED, 16             | the sound accessor's change notice
         .equ    SOUND_CONFIG_CHANGED, 0x401cb88c  | SoundConfigChangedInfo's vtable
 
-        .extern core_store_get, core_store_set, core_param_int, core_knob_list_id
+        .extern core_store_get, core_store_set, core_param_handle, core_param_values, core_knob_list_id
         .extern lfo_rnd_ds1, lfo_rnd_dp1, lfo_rnd_ds2, lfo_rnd_dp2
 
         .text
@@ -687,8 +687,8 @@ knob_cidx_gate:
         | ==================================================================
         | Phase 2: apply the modifiers.
         |
-        | trig_fire (sequencer interrupt) copies the triggering track's settings
-        | word into cfg. The audio interrupt, before the LFO runs, redraws that
+        | trig_fire (sequencer interrupt) keeps lfo-rnd 1.0's word, for a sound that
+        | still has one, in cfg. The audio interrupt, before the LFO runs, redraws that
         | track's two offsets when its trig flag says a note started this block,
         | and adds the held offsets to the effective parameter array every block.
         | The array is rebuilt from the smoother each block, so the add does not
@@ -721,147 +721,231 @@ trig_cfg_gate:
         moveq   #VOICE_TRACKS-1,%d1
         cmp.l   %d1,%d0
         bhi.s   9f                                | voice tracks only
-        move.l  %d0,-(%sp)                        | the track, across the call
+        move.l  %d0,-(%sp)                        | the track, across the calls
         jsr     shared_sound_of                   | -> the live sound
-        move.l  (%sp)+,%d1                        | track
         tst.l   %d0
-        beq.s   9f
+        beq.s   8f
         move.l  %d0,%a0
-        move.l  %d1,-(%sp)
-        bsr.w   word_of                           | elemod 1.1: was mvzw OFF_PARAMS(%a0),%d0
-        move.l  (%sp)+,%d1
+        mvzw    OFF_PARAMS(%a0),%d0               | lfo-rnd 1.0's word: 0 on any
+        beq.s   7f                                | sound 1.0 did not save
+        move.l  %d0,-(%sp)
+        bsr.w   word_of
+        cmp.l   (%sp)+,%d0
+        beq.s   7f                                | the fields are still empty
+        clr.l   %d0                               | they are set: the old word is void
+7:      move.l  (%sp),%d1                         | the track
         lea     cfg,%a1
         add.l   %d1,%d1
         move.w  %d0,%a1@(0,%d1:l)
+8:      addq.l  #4,%sp
 9:      movem.l (%sp),%d0-%d1/%a0-%a1
         lea     16(%sp),%sp
         jmp     trig_fire_cfg_resume
 
         | ------------------------------------------------------------------
-        | The audio interrupt's LFO call, with the modifiers first.
+        | block(pre): core-ar2 0.37's ev_param_block (elemod 1.6), in place of
+        | this mod's own jmp over the call to the LFO's pass.
         |
-        | Reached by a jmp over the call to 0x4009e790, with the LFO's argument at
-        | (%sp). Per voice track: on a note this block, draw both offsets from
-        | cfg; then add the held offsets to their destinations, clamped to
-        | 0..PARAM_MAX. Then call the LFO exactly as stock does.
+        | Pre 1, before the pass, does the work. Per voice track: on a note this
+        | block, draw both offsets; then add the held offsets to their
+        | destinations, clamped to 0..PARAM_MAX. Pre 0, after the pass, returns.
+        |
+        | A track's entry in held is one long, {dst, offset} twice, and a modifier
+        | with no offset is kept as {0, 0}. So the long is 0 for a track with
+        | nothing to add, and a block with no note and nothing held is this loop
+        | alone. A C call in the audio interrupt: d0/d1/a0/a1 only.
+        | ------------------------------------------------------------------
+        .balign 16
+        .globl  lfo_rnd_block
+lfo_rnd_block:
+        tst.l   4(%sp)
+        beq.s   9f
+        lea     TRIG_FLAGS,%a0
+        lea     held,%a1
+        moveq   #VOICE_TRACKS,%d1                 | tracks left
+1:      moveq   #1,%d0
+        cmp.l   (%a0)+,%d0
+        beq.s   4f
+2:      tst.l   (%a1)+
+        bne.s   5f
+3:      subq.l  #1,%d1
+        bne.s   1b
+9:      rts
+4:      bsr.w   redraw
+        bra.s   2b
+5:      bsr.s   add_held
+        bra.s   3b
+
+        | ------------------------------------------------------------------
+        | add_held(d1 = tracks left, a1 = past the track's entry): the held
+        | offsets into the track's slice. Keeps every register but d0.
         |
         | An offset is held as one signed byte: the draw is a whole value in -64..64
         | and the array wants it in 8.8, so the shift happens on the way out. The
         | destination is an index into the sound's 42 parameters, so it is a byte too.
         | ------------------------------------------------------------------
-        | ------------------------------------------------------------------
-        | eff_word(d2 = track) -> d0 = the track's packed word as core plays it
-        | (elemod 1.3): each setting is core_param_int of its field, so a
-        | p-lock, a scene lock, the performances, the LFO and the velocity and
-        | aftertouch routes count, clamped to 0..15 by core. While all four
-        | come back 0, the word trig_fire kept in cfg, which carries lfo-rnd
-        | 1.0's word for a sound saved by it. Keeps every register but d0.
-        | ------------------------------------------------------------------
         .align  2
-eff_word:
-        lea     -24(%sp),%sp
-        movem.l %d1-%d4/%a0-%a1,(%sp)
-        clr.l   %d4                               | the packed word
-        moveq   #3,%d3                            | field 3 (R2 DEP) first
-1:      lea     fields_hi,%a0
-        move.l  (%a0,%d3.l*4),-(%sp)              | the field's descriptor
-        move.l  %d2,-(%sp)                        | the track
-        jsr     core_param_int
-        addq.l  #8,%sp
-        tst.l   %d0
-        bpl.s   2f
-        clr.l   %d0                               | CORE_PARAM_NONE: no code
-2:      moveq   #15,%d1
-        cmp.l   %d1,%d0
-        ble.s   3f
-        move.l  %d1,%d0
-3:      lsl.l   #4,%d4
-        or.l    %d0,%d4
-        subq.l  #1,%d3
-        bpl.s   1b
-        move.l  %d4,%d0
-        bne.s   9f
-        lea     cfg,%a0
-        move.l  %d2,%d1
-        add.l   %d1,%d1
-        mvzw    %a0@(0,%d1:l),%d0                 | settings word, from trig_fire
-9:      movem.l (%sp),%d1-%d4/%a0-%a1
-        lea     24(%sp),%sp
-        rts
-
-        .align  2
-        .globl  lfo_rnd_audio_gate
-lfo_rnd_audio_gate:
-audio_gate:
-        lea     -36(%sp),%sp
-        movem.l %d0-%d5/%a0-%a2,(%sp)
-        clr.l   %d2                               | track
-        lea     TRIG_FLAGS,%a2
-        lea     held,%a1                          | 2 bytes per modifier
-1:      moveq   #1,%d0
-        cmp.l   (%a2)+,%d0
-        bne.s   5f
-
-        | a note started: redraw both offsets from the track's settings
-        bsr.w   eff_word                          | elemod 1.3: as core plays them
-        move.l  %d0,%d3                           | settings word
-        moveq   #2,%d5                            | modifiers left
-2:      moveq   #15,%d0
-        and.l   %d3,%d0                           | destination position
-        lea     dst_indices,%a0
-        mvzb    %a0@(0,%d0:l),%d0
-        move.b  %d0,(%a1)+                        | destination index, 0..41
-        move.l  %d3,%d0
-        lsr.l   #4,%d0
-        moveq   #15,%d1
-        and.l   %d1,%d0
-        lea     shared_amounts,%a0
-        mvzb    %a0@(0,%d0:l),%d1                 | N
-        clr.l   %d0
-        tst.l   %d1
-        beq.s   3f
-        lea     rng_state,%a0                     | this mod's own stream
-        jsr     shared_rnd                        | -> d0 = -N..N
-3:      move.b  %d0,(%a1)+                        | offset, whole; -64..64 fits a byte
-        lsr.l   #8,%d3
-        subq.l  #1,%d5
-        bne.s   2b
-        subq.l  #4,%a1                            | back to this track's entry
-
-        | every block: add the held offsets
-5:      move.l  %d2,%d0
+add_held:
+        lea     -20(%sp),%sp
+        movem.l %d1-%d3/%a0-%a1,(%sp)
+        moveq   #VOICE_TRACKS,%d0
+        sub.l   %d1,%d0                           | track
         moveq   #TRACK_STRIDE,%d1
         mulsl   %d1,%d0
         add.l   #PARAMS_EFF,%d0
         move.l  %d0,%a0                           | this track's slice
-        moveq   #2,%d5
-6:      mvzb    (%a1)+,%d0                        | destination index
+        subq.l  #4,%a1
+        moveq   #2,%d2                            | modifiers left
+1:      mvzb    (%a1)+,%d0                        | destination index
         mvsb    (%a1)+,%d1                        | offset
-        tst.l   %d1
-        beq.s   8f
+        beq.s   4f
         lsl.l   #8,%d1                            | back to the 8.8 the array holds
-        add.l   %d0,%d0
-        mvsw    %a0@(0,%d0:l),%d3
+        mvsw    %a0@(0,%d0:l:2),%d3
         add.l   %d1,%d3
-        bpl.s   7f
+        bpl.s   2f
         clr.l   %d3
-7:      move.l  #PARAM_MAX,%d4
-        cmp.l   %d4,%d3
-        ble.s   71f
-        move.l  %d4,%d3
-71:     move.w  %d3,%a0@(0,%d0:l)
-8:      subq.l  #1,%d5
-        bne.s   6b
+2:      cmp.l   #PARAM_MAX,%d3
+        ble.s   3f
+        move.l  #PARAM_MAX,%d3
+3:      move.w  %d3,%a0@(0,%d0:l:2)
+4:      subq.l  #1,%d2
+        bne.s   1b
+        movem.l (%sp),%d1-%d3/%a0-%a1
+        lea     20(%sp),%sp
+        rts
 
-        addq.l  #1,%d2
-        moveq   #VOICE_TRACKS,%d0
-        cmp.l   %d0,%d2
-        bne.w   1b
+        | ------------------------------------------------------------------
+        | redraw(d1 = tracks left, a1 = the track's entry): a note started, so
+        | draw both offsets from the track's settings. Keeps every register but d0.
+        | ------------------------------------------------------------------
+        .align  2
+redraw:
+        lea     -32(%sp),%sp
+        movem.l %d1-%d5/%a0-%a2,(%sp)
+        move.l  %a1,%a2
+        moveq   #VOICE_TRACKS,%d2
+        sub.l   %d1,%d2                           | track
+        bsr.w   eff_word                          | elemod 1.3: as core plays them
+        move.l  %d0,%d3                           | settings word
+        moveq   #2,%d4                            | modifiers left
+1:      clr.l   %d5                               | {dst, offset}
+        move.l  %d3,%d0
+        lsr.l   #4,%d0
+        moveq   #15,%d1
+        and.l   %d1,%d0
+        beq.s   2f                                | depth 0
+        lea     shared_amounts,%a0
+        mvzb    %a0@(0,%d0:l),%d1                 | N
+        lea     rng_state,%a0                     | this mod's own stream
+        jsr     shared_rnd                        | -> d0 = -N..N
+        mvzb    %d0,%d5                           | offset, whole; -64..64 fits a byte
+        beq.s   2f
+        moveq   #15,%d0
+        and.l   %d3,%d0                           | destination position
+        lea     dst_indices,%a0
+        mvzb    %a0@(0,%d0:l),%d0                 | destination index, 0..41
+        lsl.l   #8,%d0
+        or.l    %d0,%d5
+2:      move.w  %d5,(%a2)+
+        lsr.l   #8,%d3
+        subq.l  #1,%d4
+        bne.s   1b
+        movem.l (%sp),%d1-%d5/%a0-%a2
+        lea     32(%sp),%sp
+        rts
 
-        movem.l (%sp),%d0-%d5/%a0-%a2
-        lea     36(%sp),%sp
-        jsr     lfo_block                         | displaced
-        jmp     lfo_call_resume
+        | ------------------------------------------------------------------
+        | eff_word(d2 = track) -> d0 = the track's packed word as core plays it
+        | (elemod 1.3): each setting is core_param_int's value of its field, so a
+        | p-lock, a scene lock, the performances, the LFO and the velocity and
+        | aftertouch routes count. While all four come back 0, the word trig_fire
+        | kept in cfg: lfo-rnd 1.0's, for a sound saved by it.
+        |
+        | elemod 1.6: read by handle, two at a time (core_param_values, core 0.10),
+        | the depths first. With both 0 and no 1.0 word there is nothing to draw
+        | and the destinations are not read. Clobbers d1/a0/a1.
+        | ------------------------------------------------------------------
+        .align  2
+eff_word:
+        lea     -20(%sp),%sp                      | 0..15 the four values, 16 d3
+        move.l  %d3,16(%sp)
+        tst.l   h_dep
+        bne.s   1f
+        bsr.w   find_handles
+1:      lea     h_dep,%a0
+        move.l  %sp,%a1
+        bsr.w   two_values                        | dp1, dp2
+        move.l  4(%sp),%d0
+        bsr.s   whole_d0
+        move.l  %d0,%d3
+        lsl.l   #8,%d3
+        move.l  (%sp),%d0
+        bsr.s   whole_d0
+        or.l    %d0,%d3
+        lsl.l   #4,%d3                            | the depths' nibbles
+        bne.s   2f
+        lea     cfg,%a0
+        mvzw    %a0@(0,%d2:l:2),%d0
+        beq.s   9f                                | nothing to draw
+2:      lea     h_dst,%a0
+        lea     8(%sp),%a1
+        bsr.w   two_values                        | ds1, ds2
+        move.l  12(%sp),%d0
+        bsr.s   whole_d0
+        lsl.l   #8,%d0
+        or.l    %d0,%d3
+        move.l  8(%sp),%d0
+        bsr.s   whole_d0
+        or.l    %d3,%d0
+        bne.s   9f
+        lea     cfg,%a0
+        mvzw    %a0@(0,%d2:l:2),%d0               | 1.0's word, from trig_fire
+9:      move.l  16(%sp),%d3
+        lea     20(%sp),%sp
+        rts
+
+        | whole_d0(d0 = a value, 8.8, or CORE_PARAM_NONE) -> d0 = 0..15
+        .align  2
+whole_d0:
+        add.l   #0x80,%d0
+        bpl.s   1f
+        clr.l   %d0                               | CORE_PARAM_NONE: no code
+1:      lsr.l   #8,%d0
+        moveq   #15,%d1
+        cmp.l   %d1,%d0
+        ble.s   2f
+        move.l  %d1,%d0
+2:      rts
+
+        | two_values(a0 = two handles, a1 = out, d2 = track)
+        .align  2
+two_values:
+        move.l  %a1,-(%sp)                        | out
+        clr.l   -(%sp)                            | flags
+        pea     2.w
+        move.l  %a0,-(%sp)
+        move.l  %d2,-(%sp)
+        jsr     core_param_values
+        lea     20(%sp),%sp
+        rts
+
+        | find_handles(): the fields' handles, once, at the first note
+        .align  2
+find_handles:
+        move.l  %d2,-(%sp)
+        move.l  %a2,-(%sp)
+        lea     h_dep+16,%a2
+        moveq   #3,%d2                            | h_dep last: it says they are known
+1:      lea     h_fields,%a0
+        move.l  %a0@(0,%d2:l:4),-(%sp)
+        jsr     core_param_handle
+        addq.l  #4,%sp
+        move.l  %d0,-(%a2)
+        subq.l  #1,%d2
+        bpl.s   1b
+        move.l  (%sp)+,%a2
+        move.l  (%sp)+,%d2
+        rts
         .endif
 
         | ------------------------------------------------------------------
@@ -942,6 +1026,10 @@ lfo_rnd_flags_ds2:
 rng_state:      .long   0x6c8e9cf5                | the draw itself is 0000-shared's
 cfg:            .space  2*VOICE_TRACKS            | settings word per voice track
 held:           .space  4*VOICE_TRACKS            | {dst, offset} bytes, x2 per track
+        | elemod 1.6: the settings' handles, dp1, dp2, ds1, ds2
+h_fields:       .long   lfo_rnd_dp1, lfo_rnd_dp2, lfo_rnd_ds1, lfo_rnd_ds2
+h_dep:          .long   0, 0
+h_dst:          .long   0, 0
         .endif
 
 

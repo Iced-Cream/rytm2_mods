@@ -30,67 +30,65 @@
         .text
 
         | ------------------------------------------------------------------
-        | trig_fire, where the trig's velocity is finalised.
+        | trig_vel(track, velocity) -> d0 = the velocity to play
         |
-        | Reached by a jmp over the velocity's load into d0 and the track base's
-        | addition into a3. After those,
-        | d0 is the velocity (the step's own, or the track default), a3 the track
-        | base, and %sp@(72) the step's velocity as vel << 8, or -1 when the step
-        | has none. trig_fire stores d0 << 8 and the low word of %sp@(72) into the
-        | trig event straight after the resume point, so both are updated here.
+        | elemod 1.3: core-ar2 0.37's ev_trig_vel, in trig_fire where the trig's
+        | velocity is finalised, in place of this mod's own jmp there. Core puts
+        | the answer in the trig event, and in the step's own velocity when the
+        | step has one. A C call from the sequencer interrupt: d0/d1/a0/a1 only.
         |
-        | d1, a0 and a1 are all reloaded before they are next read in trig_fire
-        | (0x4009afa6..0x4009afee); d3 (the step) and d5 are not touched. shared_rnd
-        | and core_store_get clobber d0 as well, which still holds the velocity
-        | here, so it is parked across the calls.
-        |
-        | elemod: a2 is the live pattern trig_fire plays (LIVE_PAT(p + 1)), so the
-        | track is (a3 - a2) / 917.
+        | The amount belongs to the pattern trig_fire plays. The event does not
+        | name it, so it is worked out as trig_fire's two callers choose it: the
+        | clock, which calls for a playing track, takes the outgoing pattern while
+        | the track's change to the new one is still counting down, and the UI
+        | task, which calls for a stopped track, always the current pattern.
         | ------------------------------------------------------------------
+        .equ    CLK_PATTERN,    0x405c8d04        | the pattern playing, a byte
+        .equ    CLK_PATTERN_OUT, 0x405c8d06       | the one it changed from
+        .equ    CLK_CHANGE,     0x405c8d6a        | per track, > 0: still on that one
+        .equ    CLK_PLAYING,    0x405c8c9c        | per track, a long: 1 playing
         .align  2
-        .globl  velocity_humanise_vel_humanise
-velocity_humanise_vel_humanise:
-vel_humanise:
-        move.l  %sp@(60),%d0                      | displaced
-        addal   %a2,%a3                           | displaced: a3 = track base
-        move.l  %d0,-(%sp)                        | elemod: the velocity, across the call
-        move.l  %a3,%d1
-        sub.l   %a2,%d1
-        divu.w  #LIVE_TRK_SIZE,%d1                | < 13 * 917: the quotient fits
-        andi.l  #0xffff,%d1
-        move.l  %d1,-(%sp)                        | index: the track
-        move.l  %a2,-(%sp)                        | item: the live pattern
+        .globl  velocity_humanise_trig_vel
+velocity_humanise_trig_vel:
+        move.l  4(%sp),%d0                        | the track
+        lea     CLK_PLAYING,%a0
+        moveq   #1,%d1
+        cmp.l   %a0@(0,%d0:l:4),%d1
+        bne.s   1f
+        lea     CLK_CHANGE,%a0
+        tst.b   %a0@(0,%d0:l)
+        ble.s   1f
+        mvsb    CLK_PATTERN_OUT,%d1
+        bra.s   2f
+1:      mvsb    CLK_PATTERN,%d1
+2:      move.l  %d0,-(%sp)                        | index: the track
+        addq.l  #1,%d1                            | live pattern 0 is the working one
+        move.l  #LIVE_PAT_SIZE,%d0
+        mulsl   %d0,%d1
+        add.l   #LIVE_PAT0,%d1
+        move.l  %d1,-(%sp)                        | item: the live pattern
         move.l  #vel_rnd,-(%sp)                   | field
         jsr     core_store_get
         lea     12(%sp),%sp
         move.l  %d0,%d1                           | index, 0..15
-        move.l  (%sp)+,%d0
-        tst.l   %d1
-        beq.s   9f
+        beq.s   8f
         lea     shared_amounts,%a0
         mvzb    %a0@(0,%d1:l),%d1                 | N
         lea     rng_state,%a0                     | this mod's own stream
-        move.l  %d0,-(%sp)                        | the velocity, across the call
         jsr     shared_rnd                        | -> d0 = -N..N
-        move.l  %d0,%d1
-        move.l  (%sp)+,%d0
-        add.l   %d1,%d0
+        add.l   8(%sp),%d0
 
         moveq   #1,%d1
         cmp.l   %d1,%d0
-        bge.s   1f
+        bge.s   3f
         move.l  %d1,%d0
-1:      moveq   #127,%d1
+3:      moveq   #127,%d1
         cmp.l   %d1,%d0
-        ble.s   2f
+        ble.s   9f
         move.l  %d1,%d0
-2:      move.l  %sp@(72),%d1
-        addq.l  #1,%d1
-        beq.s   9f                                | -1: the step has no velocity of its own
-        move.l  %d0,%d1
-        lsl.l   #8,%d1
-        move.l  %d1,%sp@(72)
-9:      jmp     trig_fire_vel_resume
+        rts
+8:      move.l  8(%sp),%d0                        | no amount: as it came
+9:      rts
 
         | ------------------------------------------------------------------
         | track_bytes() -> d0 = the current track's TrackPattern data, or 0,
