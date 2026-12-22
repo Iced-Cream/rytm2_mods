@@ -16,8 +16,9 @@ firmware routines by address only (`include/ar2-1.73.inc`, `include/ar2-1.74.inc
 
 ## Mods
 
-All thirteen are on core-ar2 0.22 (the newest) and load together as +Drive mods through
-drive-loader-ar2 0.12, with the one exception under [Known limits](#known-limits). Each has its own
+All thirteen load together as +Drive mods through
+drive-loader-ar2, with the one exception under [Known limits](#known-limits). lfo-rnd 1.6 and
+velocity-humanise 1.3 need core-ar2 0.37 or later; the others also work with core-ar2 0.22. Each has its own
 `README.md` in its folder.
 
 | mod | version | needs core-ar2 | what it does |
@@ -29,11 +30,11 @@ drive-loader-ar2 0.12, with the one exception under [Known limits](#known-limits
 | `euclid-accents` | 1.2 | 0.4 | Euclidean accents |
 | `filter-hz` | 1.0 | any | filter frequency shown in Hz |
 | `kit-ab` | 1.0 | any | kit A/B: edits against saved |
-| `lfo-rnd` | 1.5 | 0.17 | LFO RND page |
+| `lfo-rnd` | 1.6 | 0.37 | LFO RND page |
 | `main-rms` | 1.0 | any | main output level light |
 | `scene-mutes` | 1.0 | 0.17 | scenes that set the track mutes |
 | `slice-loop` | 1.0 | any | SLICE LOOP in the track menu |
-| `velocity-humanise` | 1.2 | 0.4 | random velocity per track |
+| `velocity-humanise` | 1.3 | 0.37 | random velocity per track |
 | `voice-dac` | 1.7 | 0.17 | DAC sum, voice filter (DAC FILTER), shaper, polarity, and a SHAPER bus page on the FX track |
 | `voice-dac-nd` | 1.7 | 0.17 | voice-dac without DEP (32 sound bits in place of 39); was `voice-dac-nodep`, id `voice-dac` |
 
@@ -42,8 +43,8 @@ drive-loader-ar2 0.12, with the one exception under [Known limits](#known-limits
 
 ## Install
 
-1. Build the `.elemod` files and core-ar2 0.22 with your own stock OS file (see [Build](#build)).
-2. **As +Drive mods:** flash core-ar2 0.22 with drive-loader-ar2 0.12 (and nothing else, or any of
+1. Build the `.elemod` files and core-ar2 (0.37 or later for lfo-rnd and velocity-humanise) with your own stock OS file (see [Build](#build)).
+2. **As +Drive mods:** flash that core-ar2 with drive-loader-ar2 (and nothing else, or any of
    these mods). Copy the `.elemod` files into the +Drive's `/mods` folder (`elekloader mods put`, or
    the MODS page) and tick them on the MODS page. `python3 -m elekloader.drive check BUILD.syx FILES...`
    says beforehand whether they load.
@@ -77,7 +78,7 @@ voice-dac-nd's DAC FILTER, DAC SUM and SHAPER again: its fields start at default
 ## Known limits
 
 - **voice-dac with DEP and lfo-rnd cannot be loaded together.** voice-dac 1.7 with DEP (39 sound bits),
-  lfo-rnd 1.5 (16) and core's LFO destination field (7) need 62 of the 56 bits a sound has, so
+  lfo-rnd (16) and core's LFO destination field (7) need 62 of the 56 bits a sound has, so
   `elekloader.patch` and the +Drive loader refuse it. Use `voice-dac-nd` beside lfo-rnd, or
   `voice-dac` (with DEP) in a build without lfo-rnd.
 - OS 1.74 only for the mods that keep settings in core-ar2's mod storage or use its page tables
@@ -93,8 +94,8 @@ voice-dac-nd's DAC FILTER, DAC SUM and SHAPER again: its fields start at default
 
 You need:
 
-- an [elekloader](https://github.com/irpina/elekloader) checkout at `main` with core-ar2 0.22
-  (irpina/elekloader#430) and the Python 3 it asks for (v1.5 and v1.6 build with core-ar2 0.22; v1.4 with core-ar2 0.6, from irpina/elekloader#179 on; v1.3 with
+- an [elekloader](https://github.com/irpina/elekloader) checkout at `main` with core-ar2 0.37 or later
+  and the Python 3 it asks for (v1.7 also builds with core-ar2 0.22, irpina/elekloader#430; v1.5 and v1.6 build with core-ar2 0.22; v1.4 with core-ar2 0.6, from irpina/elekloader#179 on; v1.3 with
   core-ar2 0.4 or 0.5, from irpina/elekloader#155 on);
 - ColdFire binutils on `PATH` (`m68k-linux-gnu-as` and `-ld`; on Debian or Ubuntu,
   `apt install binutils-m68k-linux-gnu`);
@@ -118,7 +119,7 @@ for m in $MODS; do
   V=$(python3 -c "import json; print(json.load(open('$R2/$m/mod.json'))['version'])")
   ARGS="$ARGS --mod $R2/$m/out/$ID-$V$OS.elemod"
 done
-python3 -m elekloader.patch --stock "$STOCK" --mod mods/core-ar2/out/core-0.22.elemod $ARGS \
+python3 -m elekloader.patch --stock "$STOCK" --mod mods/core-ar2/out/core-0.40.elemod $ARGS \
     --out rytm-mods.syx --version R2AL --lockfile rytm-mods.lock.json
 ```
 
@@ -155,15 +156,16 @@ drive-loader-ar2 0.12 on core-ar2 0.22.
 |---|---|---|
 | ctrl-all, ctrl-in-perf, env-reset-amp, filter-hz, kit-ab, main-rms, slice-loop | any (0.1) | only sites of their own and core's hook bus; no std1 event matches their hooks |
 | comp-preview | 0.4 | core's view pages (`core_view_pages`) |
-| euclid-accents, velocity-humanise | 0.4 | core's parameters (`core_params`) |
-| lfo-rnd 1.5 | 0.17 | core's knob flags (`core_knob_flags`) |
+| euclid-accents | 0.4 | core's parameters (`core_params`) |
+| velocity-humanise 1.3 | 0.37 | the trig velocity event (`ev_trig_vel`), whose site 1.2 took itself |
+| lfo-rnd 1.6 | 0.37 | the param block event (`ev_param_block`), whose site 1.5 took itself |
 | scene-mutes | 0.17 | std1 `ev_mute`, at the entry of track_mute_set that rytm-mods detours |
 | voice-dac 1.7, voice-dac-nd 1.7 | 0.17 | std1 `ev_tick` (the idle routine its HPF refresh hooked) and `ev_project`; also core's knob looks (0.13) and the SHAPER's lockable kit fields, the FX track's parameters (0.9) |
 
 No std1 event matches the other hooks: ctrl-all's knob handler needs the out flag and the FUNC and
 track state that `ev_param_turn` does not carry; the audio hooks of comp-preview, main-rms,
-ctrl-in-perf, lfo-rnd and voice-dac sit inside the audio interrupt, not where `ev_render_in` or
-`ev_render_out` run; euclid-accents, velocity-humanise and env-reset-amp change the trig or voice
+ctrl-in-perf and voice-dac sit inside the audio interrupt, not where `ev_render_in` or
+`ev_render_out` run; euclid-accents and env-reset-amp change the trig or voice
 command, which `ev_voice_start` only observes; filter-hz, kit-ab, slice-loop and the view and draw
 hooks have no event.
 
@@ -267,6 +269,9 @@ Which release introduced what (the mods' own `README.md` files have the detail).
   returns. Its eight knobs are knob ids of the mod's own and its values eight kit fields (56 of the kit's
   64 bits, no sound bits). They are the FX track's parameters: p-locks with an FX trig held, scene locks,
   performance depths, and NRPNs and CCs on the FX channel. It needs core-ar2 0.17.
+- **lfo-rnd 1.6 and velocity-humanise 1.3** use core-ar2 0.37's param block and trig velocity events in
+  place of their own sites there, which core 0.37 took: the versions before link with no core from 0.37.
+  Saved settings load unchanged. A depth of lfo-rnd locked to 0 now always plays as 0.
 - **v1.0** is the OS 1.73 release with all eleven mods then ported; its own README says which elekloader
   it builds with. v1.2's lfo-rnd, voice-dac, euclid-accents, velocity-humanise and comp-preview do not
   link with core 0.4, so v1.3's are needed for it.
@@ -284,8 +289,8 @@ Which release introduced what (the mods' own `README.md` files have the detail).
 | 0014-ctrl-all | `ctrl-all/` | hardware-verified | 1.2, MrScruff's SYNTH knob fix (9831bdf): matches label by label, **confirmed on a unit** on OS 1.74; 1.0 and 1.1 **confirmed on a unit** |
 | 0015-env-reset-amp | `env-reset-amp/` | hardware-verified | bit probe left out; matches label by label; **confirmed on a unit** |
 | 0002-euclid-accents | `euclid-accents/` | hardware-verified | 1.2 on core-ar2 0.4's pages and 1.1, settings in core-ar2 0.3's storage: **confirmed on a unit** on OS 1.74; 1.0 matches label by label, **confirmed on a unit** |
-| 0003-velocity-humanise | `velocity-humanise/` | built (MANUAL: verified) | 1.2 on core-ar2 0.4's pages: **confirmed on a unit** on OS 1.74; 1.1, settings in core-ar2 0.3's storage, stands alone: **confirmed on a unit** on OS 1.74; 1.0 matches label by label, **confirmed on a unit** |
-| 0004-lfo-rnd | `lfo-rnd/` | built (MANUAL: verified) | 1.5, on core-ar2 0.17's knob flags (1.4: its own knob ids, core 0.13): links with core 0.17 to 0.22, emulator checks of 1.4; 1.5 **confirmed on a unit** on OS 1.74 with core 0.22 (2026-11-29: DS1's list, YES and NO, kept through save and reload, hits varying in level; not by ear, not over a power cycle); 1.3, its knobs core-ar2 0.9 parameters: **confirmed on a unit** on OS 1.74 with core 0.10 in the all-eleven build (CCs, offsets, DP1 p-lock, LFO on DP1, kept over kit save and power cycles; a step-1 lock made while stopped plays from the second loop, a core limit); 1.2 on core-ar2 0.4's pages: **confirmed on a unit** on OS 1.74; 1.1, settings in core-ar2's storage: **confirmed on a unit** on OS 1.74 with core 0.3; 1.0 matches label by label, **confirmed on a unit** |
+| 0003-velocity-humanise | `velocity-humanise/` | built (MANUAL: verified) | 1.3 on core-ar2 0.37's trig velocity event: not yet on a unit; 1.2 on core-ar2 0.4's pages: **confirmed on a unit** on OS 1.74; 1.1, settings in core-ar2 0.3's storage, stands alone: **confirmed on a unit** on OS 1.74; 1.0 matches label by label, **confirmed on a unit** |
+| 0004-lfo-rnd | `lfo-rnd/` | built (MANUAL: verified) | 1.6 on core-ar2 0.37's param block event: not yet on a unit; 1.5, on core-ar2 0.17's knob flags (1.4: its own knob ids, core 0.13): links with core 0.17 to 0.22, emulator checks of 1.4; 1.5 **confirmed on a unit** on OS 1.74 with core 0.22 (2026-11-29: DS1's list, YES and NO, kept through save and reload, hits varying in level; not by ear, not over a power cycle); 1.3, its knobs core-ar2 0.9 parameters: **confirmed on a unit** on OS 1.74 with core 0.10 in the all-eleven build (CCs, offsets, DP1 p-lock, LFO on DP1, kept over kit save and power cycles; a step-1 lock made while stopped plays from the second loop, a core limit); 1.2 on core-ar2 0.4's pages: **confirmed on a unit** on OS 1.74; 1.1, settings in core-ar2's storage: **confirmed on a unit** on OS 1.74 with core 0.3; 1.0 matches label by label, **confirmed on a unit** |
 | 0006-comp-preview | `comp-preview/` | hardware-verified | 1.1, its preview in core-ar2 0.4's COMP list: **confirmed on a unit** on OS 1.74, also beside duck; 1.0 matches label by label, **confirmed on a unit** |
 | 0009-main-rms | `main-rms/` | built (MANUAL: display checked on the device) | matches label by label; **confirmed on a unit** |
 | 0010-kit-ab | `kit-ab/` | hardware-verified | matches label by label; **confirmed on a unit** |

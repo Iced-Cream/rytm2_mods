@@ -5,7 +5,7 @@ Port of rytm-mods-src `mods/0004-lfo-rnd` (MrScruff; `built` in its mod.toml, li
 
 A second LFO page, LFO RND: press the LFO page key again (and again to return). DS1/DS2 (knobs A, B) are destinations picked from stock's LFO DST list restricted to sixteen (the eight machine parameters, FIN, STA, FRQ, RES, DEC, PAN, DEL, REV); DP1/DP2 (E, F) are depths, 0..64 in sixteen steps. On every note trig each modifier offsets its destination by a random -N..+N, clamped to the parameter's range, held until the next note, on top of p-locks, slides and LFO 1. Stored in the sound, in core-ar2 0.2's mod storage (below). Voice tracks only; not p-lockable.
 
-Needs core-ar2 0.2 or later (`"resources": {"core": "0.2"}`); from 1.2 core-ar2 0.4, from 1.3 core-ar2 0.9, from 1.4 core-ar2 0.13, from 1.5 core-ar2 0.17.
+Needs core-ar2 0.2 or later (`"resources": {"core": "0.2"}`); from 1.2 core-ar2 0.4, from 1.3 core-ar2 0.9, from 1.4 core-ar2 0.13, from 1.5 core-ar2 0.17, from 1.6 core-ar2 0.37.
 
 ## Storage (1.1)
 
@@ -48,7 +48,7 @@ too. The cost is a test and a branch per read.
 
 ## Sites
 
-7 sites (1.4 had 11, 1.3 had 31), OS 1.74 (the three below 0x40057000 are at the same addresses on 1.73; the apply's is at 0x400a9dbe there):
+6 sites (1.5 had 7, 1.4 had 11, 1.3 had 31), OS 1.74 (the three below 0x40057000 are at the same addresses on 1.73; the apply's is at 0x400a9dbe there):
 
 | addr | op | |
 |---|---|---|
@@ -58,7 +58,8 @@ too. The cost is a test and a branch per read.
 | 0x4009b06c | jmp | `lfo_rnd_trig_cfg_gate` |
 | 0x400a8e66 | jmp | `lfo_rnd_read_gate` |
 | 0x400a9e2a | jmp | `lfo_rnd_apply_gate`: the list's commit, where the parameter class's apply stops for an own id (1.5) |
-| 0x4012101a | jmp | `lfo_rnd_audio_gate` |
+
+core-ar2 0.37 entry (1.6): `subscribe` `ev_param_block` to `lfo_rnd_block`, order 50, in place of 1.5's site at 0x4012101a.
 
 1.3's other 22 sites, at 0x401bfc00..0x401bfcc8, patched the parameter records of ids 1..4
 (container index, range, list flag, names), and its site at 0x400a85e8 drew DS1 and DS2; 1.4
@@ -74,6 +75,21 @@ site is elemod's `keep2` (the opcode word kept, the address the mod's). A pointe
 table is a `ptr` site.
 
 ## Changes from rytm-mods
+
+### 1.6: on core-ar2 0.37's param block event
+
+core-ar2 0.37 took 0x4012101a, the call of stock's LFO pass, for its `ev_param_block`, so 1.5 links
+with no core from 0.37, flashed or from the +Drive. 1.6 draws and adds its offsets in that event, at
+the same moment (before stock's LFO pass). Settings saved by 1.3 to 1.5 load unchanged: the fields,
+their order, CCs and knob ids are the same.
+
+- A block with no note and no offset held is one short loop over the 12 tracks.
+- A note's settings are read by handle (core 0.10), the depths first; the destinations only when a
+  depth is set.
+- **Changed:** a depth locked to 0 (by a trig or a scene) now plays as 0. In 1.5, when all four
+  settings played as 0 (a depth locked to 0 with the destinations on their first entry), the note
+  used the sound's stored settings instead, so the lock had no effect.
+- lfo-rnd 1.0's word is read only while the four fields are empty, as before.
 
 ### 1.5: the list flag and the list's knob from core (core 0.17)
 
