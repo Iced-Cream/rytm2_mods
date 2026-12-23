@@ -7,14 +7,15 @@ On the TRIG page, hold FUNC and turn VEL: the label reads RND and the knob selec
 
 ## Sites
 
-3 sites (1.1 had 5; OS 1.73 addresses; 1.74's are in mod.json `ports`), the claims rytm-mods' registry makes for its default build
+2 sites (1.2 had 3, 1.1 had 5; OS 1.73 addresses; 1.74's are in mod.json `ports`), the claims rytm-mods' registry makes for its default build
 (`registry/allocations.toml`, owner `0003-velocity-humanise`):
 
 | addr | op | |
 |---|---|---|
-| 0x4009afa0 | jmp | `jmp velocity_humanise_vel_humanise` |
 | 0x400a8f98 | jmp | `jmp velocity_humanise_vel_label_gate` |
 | 0x400a87b6 | keep2 | the instruction's address operand -> `velocity_humanise_vel_get_ui` |
+
+core-ar2 0.37 entry (1.3): `subscribe` `ev_trig_vel` to `velocity_humanise_trig_vel`, order 50, in place of 1.2's site at 0x4009afa0 (0x4009b00c on 1.74).
 
 core-ar2 0.4 entry (1.2): `core_params` `velocity_humanise_params` (id 30, VEL: `vel_amount_gate`, `vel_text_gate`), in place of 1.1's detours at the entries of param_apply_delta and param_value_text.
 
@@ -24,6 +25,16 @@ site is elemod's `keep2` (the opcode word kept, the address the mod's). A pointe
 table is a `ptr` site.
 
 ## Changes from rytm-mods
+
+### 1.3: on core-ar2 0.37's trig velocity event
+
+core-ar2 0.37 took 0x4009b00c, the trig's velocity, for its `ev_trig_vel`, so 1.2 links with no core
+from 0.37, flashed or from the +Drive. 1.3 changes the velocity in that event. What the unit shows
+and does is unchanged, and amounts saved by 1.1 and 1.2 load unchanged.
+
+The event passes the track, not the pattern, so the handler works the pattern out as the sequencer
+does: the outgoing one while a pattern change is under way on a playing track, else the current one.
+Needs core-ar2 0.37 (`"resources": {"core": "0.37"}`).
 
 ### 1.2: on core-ar2 0.4's page tables
 
